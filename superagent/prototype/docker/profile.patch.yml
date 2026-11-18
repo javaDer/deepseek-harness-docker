@@ -1,0 +1,29 @@
+# DEPRECATED: superseded by harness/compose.superagent.yaml (image built from harness/Dockerfile.superagent). Kept for reference and for existing deployments; do not extend.
+# Container profile overlay. Secrets are injected through the Compose environment.
+- id: dsh-superagent
+  config:
+    stateDir: /root/.dsh/state/superagent-gitlab-test
+- id: webserver
+  config:
+    host: 127.0.0.1
+    port: 3082
+- id: dsh-superagent-gitlab
+  disabled: false
+- id: dsh-superagent-tuitui
+  disabled: false
+- id: llm-pi-ai
+  config:
+    providers:
+      tokenhub:
+        displayName: TokenHub
+        apiKeyEnv: MODEL_API_KEY
+        api: openai-completions
+        baseURL: http://10.41.94.143:18080/v1
+        models:
+          - id: deepseek-v4.1-flash
+            name: deepseek-v4.1-flash
+            contextWindow: 262144
+- id: agent-default-model
+  config:
+    provider: tokenhub
+    model: deepseek-v4.1-flash

@@ -1,0 +1,20 @@
+{
+  "object_kind": "merge_request",
+  "event_type": "merge_request",
+  "user_username": "zhangzhaofa",
+  "project_id": 1789,
+  "project": {
+    "id": 1789,
+    "path_with_namespace": "mis-dev3/zqzt-mdm-monorepo",
+    "web_url": "https://wisgit.qihoo.net/mis-dev3/zqzt-mdm-monorepo"
+  },
+  "object_attributes": {
+    "id": 3,
+    "iid": 3,
+    "title": "真实 API 补充验证",
+    "action": "open",
+    "source_branch": "reliability-test",
+    "target_branch": "master",
+    "url": "https://wisgit.qihoo.net/mis-dev3/zqzt-mdm-monorepo/-/merge_requests/3"
+  }
+}

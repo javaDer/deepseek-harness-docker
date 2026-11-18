@@ -1,0 +1,40 @@
+{
+  "event_id": "cbd56efd41514911b4948b6581e0788b",
+  "header": {
+    "X-Tuitui-Robot-AppName": "WisGit守护者",
+    "X-Tuitui-Robot-Appid": "3820130184",
+    "X-Tuitui-Robot-Checksum": "redacted",
+    "X-Tuitui-Robot-Nonce": "redacted",
+    "X-Tuitui-Robot-Timestamp": "1793802495817"
+  },
+  "body": {
+    "cid": "7652669648797797",
+    "uid": "7652738368293683",
+    "user_account": "zhangzhaofa",
+    "user_is_bot": false,
+    "group_id": "7653013246214836",
+    "group_name": "AI Native 【MDM】",
+    "msgtype": "text",
+    "text": "@WisGit守护者  查看当前项目失败的 Pipeline",
+    "trigger_word": "",
+    "timestamp": "1793802495",
+    "event": "group_chat",
+    "data": {
+      "group_id": "7653013246214836",
+      "group_name": "AI Native 【MDM】",
+      "at": [
+        {
+          "is_at_all": false,
+          "uid": "7653013246214623",
+          "account": "bot-SId66hx8",
+          "name": "WisGit守护者"
+        }
+      ],
+      "at_me": true,
+      "msgid": "7704323054892819312",
+      "timestamp": 1793802496,
+      "msg_type": "text",
+      "text": "@WisGit守护者  查看当前项目失败的 Pipeline"
+    }
+  }
+}

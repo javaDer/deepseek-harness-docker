@@ -311,27 +311,36 @@ Plugin `0.1.6` adds compatibility with the DSH `0.2.2` client-module runtime whi
 
 ### Optional preinstalled Super Agent image
 
-`runzhliu/deepseek-harness:0.2.2-rc.3-r1-superagent.1` extends the market image with the [DeepSeek Super Agent prototype](https://github.com/deepseek-ai/dsh-superagent-prototype) `0.1.0`, pinned to commit [`6337fc8`](https://github.com/deepseek-ai/dsh-superagent-prototype/commit/6337fc823ce20251c8de8085948165c81aaa701e). It includes GitHub CLI `2.103.3`, tmux and Git LFS, with matching amd64/arm64 images on Docker Hub and GHCR.
+The `0.2.2-rc.3-r1-superagent.1` image extends the market image with the **vendored** dsh-superagent in [`superagent/prototype/`](superagent/prototype/VENDOR.md): the upstream [DeepSeek Super Agent prototype](https://github.com/deepseek-ai/dsh-superagent-prototype) `0.1.0` plus the GitLab (wisgit) and TuiTui Sources, offline seeding and DSH `0.2.2` container compatibility. It is built from the in-repo source snapshot instead of a downloaded upstream commit, under the local name `localhost/dsh-superagent` so it is never confused with the upstream image of the same tag, which has neither GitLab nor TuiTui. It includes glab `1.128.0` (the first-class CLI for wisgit), JDK 8 / Maven 3.6.3 (the `jdk8-maven` toolchain), GitHub CLI `2.103.3` (deployment repository only), tmux and Git LFS.
 
-Upstream describes it as a research prototype, not an official DeepSeek product. This variant preinstalls the environment: **processing, Sources and automatic evaluation are off on first startup, with no repository or model connected**. Complete setup in the Superagent panel. It contains upstream code plus a reviewable [container compatibility patch](superagent/container-compat.patch); the local company GitLab adapter, internal models, Sessions and credentials are excluded.
+Upstream describes it as a research prototype, not an official DeepSeek product. **Processing, Sources and automatic evaluation are off on first startup**; every Source is off in the image's default store, and only GitLab / TuiTui are enabled at runtime from the environment. (The GitHub Source stays off; its plugin remains loaded because the deployment-repository configuration lives in that Source's config. The Feishu plugin is not loaded.)
 
 Use a dedicated Compose project and volumes. These ports can coexist with the ordinary 3080 instance:
 
 ```bash
-DSH_PORT=3082 DSH_DESKTOP_PORT=6082 make superagent-pull
+cp .env.example .env   # fill in TUITUI_* / GITLAB_* / MODEL_* from its Super Agent section
+DSH_PORT=3082 DSH_DESKTOP_PORT=6082 make superagent-build
 DSH_PORT=3082 DSH_DESKTOP_PORT=6082 make superagent-up
 docker compose -p dsh-superagent -f compose.yaml -f compose.superagent.yaml logs --no-color deepseek-harness
 ```
 
-Take the current `dsh web:` token from the logs and open `http://127.0.0.1:3082/?token=...`. Select **Superagent** in the sidebar. Missing-repository messages are expected before configuration. Set `DSH_SUPERAGENT_WORKSPACE=/absolute/path/to/project` for a dedicated project checkout, or keep the isolated workspace volume. To pull from GHCR, prefix the Make commands with `DSH_IMAGE_REPOSITORY=ghcr.io/runzhliu/deepseek-harness`.
+`docker compose -p dsh-superagent -f compose.yaml -f compose.superagent.yaml up -d --build` does the same in one step. Take the current `dsh web:` token from the logs, open `http://127.0.0.1:3082/?token=...` and select **Superagent** in the sidebar. Set `DSH_SUPERAGENT_WORKSPACE=/absolute/path/to/project` for a dedicated project checkout, or keep the isolated workspace volume.
 
-1. Configure your own model in DSH settings; the image contains no API keys.
-2. Sign in as the agent's GitHub account inside its dedicated container: `docker compose -p dsh-superagent -f compose.yaml -f compose.superagent.yaml exec deepseek-harness gh auth login --web --git-protocol https`. The CLI configuration persists in this instance's volume.
-3. Under Superagent → Settings → Sources, configure the GitHub repository and `/usr/local/bin/gh`, allowed accounts, rules and execution directory. Start in observe mode and enable processing when ready. Feishu additionally requires installing and configuring upstream's `lark-cli` prerequisite.
+GitLab and TuiTui come from the environment:
+
+- On every Web profile start the entrypoint first runs `node /opt/dsh-superagent/lib/gitlab-seed.js`, which writes the environment into the orchestrator database under the plugin's lock: `TUITUI_APPID` turns on TuiTui, `GITLAB_PROJECT_ID` or `GITLAB_API_BASE_URL` turns on GitLab, and the GitLab rules, skill, delivery text and admission cells are seeded once. An operator's edits in the panel are never overwritten, and nothing is written when nothing changed.
+- It also loads the GitLab / TuiTui plugins with `--patch superagent/sources.cordis.patch.yml`, each disabled while its variables are unset, and, when `MODEL_API_KEY` is set, the literal patch `scripts/superagent-model-patch.cjs` renders from `MODEL_*`, which makes TokenHub the default model.
+- Per-project variables the panel names, such as `secretEnv` and `writeTokenEnv`, go in `superagent.env`, which is never committed.
+- GitLab needs only `POST /webhooks/gitlab`: add `-f compose.gitlab-webhook.yaml` for an nginx that proxies exactly that path on `${GITLAB_WEBHOOK_BIND:-127.0.0.1}:${GITLAB_WEBHOOK_PORT:-3083}` and answers 404 to everything else, the panel and management API included.
+- Agents operate on wisgit through the `gitlab_cli` tool (host-side glab with per-project tokens); for interactive glab, run `glab auth login --hostname wisgit.qihoo.net` inside the container — its configuration persists in the instance volume under `GLAB_CONFIG_DIR`.
+
+1. Without `MODEL_API_KEY`, configure your own model in DSH settings; the image contains no API keys.
+2. The prototype still requires a GitHub account and repository as its deployment repository: with GitLab alone the orchestrator reports the repository unset and stays paused. Sign in inside the container when needed: `docker compose -p dsh-superagent -f compose.yaml -f compose.superagent.yaml exec deepseek-harness gh auth login --web --git-protocol https`.
+3. Under Superagent → Settings, review the Sources, allowed accounts, rules and execution directory. Start in observe mode, then unpause.
 
 The prototype's Executors use `danger-full-access` inside the container. Mount only their project directory, without a Docker socket or your entire personal home. Run this instance separately from personal DSH. Initialization refuses a volume containing ordinary DSH data; subsequent restarts retain settings without replacing or pausing them again. `make superagent-down` stops the dedicated project and retains its volumes.
 
-The container patch declares compatibility with this DSH prerelease, accepts an explicitly configured published loopback port, and protects management APIs with DSH cookie authentication while retaining same-origin checks. Only loopback access is supported; the Super Agent management surface does not promise compatibility with the LAN overlay or Ingress. Builds verify the source SHA-256, use upstream's lockfile and run its tests. The runtime retains only distribution files and locked production dependencies. Maintainers can run `make superagent-build` / `make superagent-smoke`, or use **Publish Super Agent images** to publish immutable tags after native amd64/arm64 verification.
+The container compatibility declares compatibility with this DSH prerelease, accepts an explicitly configured published loopback port, and protects management APIs with DSH cookie authentication while retaining same-origin checks. The management surface supports loopback access only, or the single HTTPS origin in `DSH_SUPERAGENT_TRUSTED_ORIGIN`. Builds use the vendored lockfile and run the type check and the prototype's tests. The runtime retains only distribution files and locked production dependencies. Maintainers can run `make superagent-build` / `make superagent-smoke`, or use **Publish Super Agent images** to publish immutable tags after native amd64/arm64 verification.
 
 ![Light-theme initial Superagent interface](assets/deepseek-harness-superagent.png)
 

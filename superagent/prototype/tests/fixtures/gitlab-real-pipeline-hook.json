@@ -1,0 +1,102 @@
+{
+  "object_kind": "pipeline",
+  "object_attributes": {
+    "id": 113425,
+    "iid": 22,
+    "name": null,
+    "ref": "master",
+    "ref_status_name": "still_failing",
+    "tag": false,
+    "sha": "0d3c1cc61324c68ea03e9cb5079c76f17f4ce87f",
+    "before_sha": "0000000000000000000000000000000000000000",
+    "source": "merge_request_event",
+    "status": "failed",
+    "detailed_status": "已失败",
+    "stages": [
+      "review"
+    ],
+    "created_at": "2026-11-04T10:40:47.452+08:00",
+    "finished_at": "2026-11-04T10:48:41.856+08:00",
+    "duration": 76,
+    "queued_duration": 306,
+    "protected_ref": true,
+    "variables": [],
+    "url": "https://wisgit.qihoo.net/mis-dev3/zqzt-mdm-monorepo/-/pipelines/113425"
+  },
+  "merge_request": {
+    "id": 31544,
+    "iid": 2,
+    "title": "chore: 同步 master 到 develop（AI Native L3 治理结构）",
+    "source_branch": "master",
+    "source_project_id": 1789,
+    "target_branch": "develop",
+    "target_project_id": 1789,
+    "state": "opened",
+    "merge_status": "cannot_be_merged",
+    "detailed_merge_status": "conflict",
+    "url": "https://wisgit.qihoo.net/mis-dev3/zqzt-mdm-monorepo/-/merge_requests/2"
+  },
+  "user": {
+    "id": 32,
+    "name": "zhangzhaofa",
+    "username": "zhangzhaofa"
+  },
+  "project": {
+    "id": 1789,
+    "name": "zqzt-mdm-monorepo",
+    "web_url": "https://wisgit.qihoo.net/mis-dev3/zqzt-mdm-monorepo",
+    "git_ssh_url": "ssh://git@wisgit.qihoo.net:2222/mis-dev3/zqzt-mdm-monorepo.git",
+    "git_http_url": "https://wisgit.qihoo.net/mis-dev3/zqzt-mdm-monorepo.git",
+    "namespace": "mis-dev3",
+    "visibility_level": 0,
+    "path_with_namespace": "mis-dev3/zqzt-mdm-monorepo",
+    "default_branch": "master",
+    "ci_config_path": ""
+  },
+  "commit": {
+    "id": "0d3c1cc61324c68ea03e9cb5079c76f17f4ce87f",
+    "message": "Merge branch 'feature/gitlab-mdm-unit-tests-cec208f7ff08' into 'master'\n\ntest(service): 补齐后端与前端单元测试\n\nSee merge request mis-dev3/zqzt-mdm-monorepo!3",
+    "title": "Merge branch 'feature/gitlab-mdm-unit-tests-cec208f7ff08' into 'master'",
+    "timestamp": "2026-11-04T10:30:05+08:00",
+    "url": "https://wisgit.qihoo.net/mis-dev3/zqzt-mdm-monorepo/-/commit/0d3c1cc61324c68ea03e9cb5079c76f17f4ce87f",
+    "author": {
+      "name": "zhangzhaofa"
+    }
+  },
+  "builds": [
+    {
+      "id": 481746,
+      "stage": "review",
+      "name": "open-code-review",
+      "status": "failed",
+      "created_at": "2026-11-04T10:40:47.962+08:00",
+      "started_at": "2026-11-04T10:44:19.729+08:00",
+      "finished_at": "2026-11-04T10:45:36.475+08:00",
+      "duration": 76.746368,
+      "queued_duration": 1.089733,
+      "failure_reason": "script_failure",
+      "when": "on_success",
+      "manual": false,
+      "allow_failure": false,
+      "user": {
+        "id": 32,
+        "name": "zhangzhaofa",
+        "username": "zhangzhaofa"
+      },
+      "runner": {
+        "id": 121,
+        "runner_type": "instance_type",
+        "active": true,
+        "is_shared": true,
+        "tags": [
+          "linux-ci"
+        ]
+      },
+      "artifacts_file": {
+        "filename": null,
+        "size": null
+      },
+      "environment": null
+    }
+  ]
+}

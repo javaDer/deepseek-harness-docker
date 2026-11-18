@@ -310,27 +310,36 @@ dsh plugin --profile web add /tmp/runzhliu-dsh-browser-desktop-0.1.6.tgz
 
 ### 可选的 Super Agent 预装镜像
 
-镜像 `runzhliu/deepseek-harness:0.2.2-rc.3-r1-superagent.1` 在插件市场版基础上预装 [DeepSeek Super Agent 原型](https://github.com/deepseek-ai/dsh-superagent-prototype) `0.1.0`，固定源码提交 [`6337fc8`](https://github.com/deepseek-ai/dsh-superagent-prototype/commit/6337fc823ce20251c8de8085948165c81aaa701e)。包含 GitHub CLI `2.103.3`、tmux 和 Git LFS；同名双架构镜像同时提供于 Docker Hub / GHCR。
+镜像 `0.2.2-rc.3-r1-superagent.1` 在插件市场版基础上预装 **本仓库 vendored** 的 dsh-superagent（[`superagent/prototype/`](superagent/prototype/VENDOR.md)：上游 [DeepSeek Super Agent 原型](https://github.com/deepseek-ai/dsh-superagent-prototype) `0.1.0`，加上 GitLab（wisgit）与推推（TuiTui）来源、离线 seed 和 DSH `0.2.2` 容器兼容）。它从仓库内的源码快照构建，不再下载上游固定提交；本地镜像名默认为 `localhost/dsh-superagent`，避免与上游同标签、不含 GitLab/推推的公开镜像混淆。包含 glab `1.128.0`（wisgit 的第一公民 CLI）、JDK 8 / Maven 3.6.3（`jdk8-maven` 工具链）、GitHub CLI `2.103.3`（仅用于部署仓库）、tmux 和 Git LFS。
 
-上游将它定位为研究原型，并非正式 DeepSeek 产品。这个变体提供预安装环境：**首次启动暂停处理、关闭来源和自动评估，未连接仓库或模型**，需要你在 Superagent 面板完成配置。公开镜像使用上游代码及可审查的[容器兼容补丁](superagent/container-compat.patch)，不包含本机的公司 GitLab 适配、内部模型、会话或凭据。
+上游将它定位为研究原型，并非正式 DeepSeek 产品。**首次启动暂停处理、关闭来源和自动评估**；镜像默认库中所有来源都关闭，运行时只按环境变量启用 GitLab / 推推两个来源（GitHub 来源默认关闭，其插件保留加载是因为部署仓库配置保存在该来源的配置里；飞书插件不加载）。
 
 使用独立项目和数据卷；下面的端口可以与普通 3080 实例并存：
 
 ```bash
-DSH_PORT=3082 DSH_DESKTOP_PORT=6082 make superagent-pull
+cp .env.example .env   # 按其中 Super Agent 一节填写 TUITUI_* / GITLAB_* / MODEL_*
+DSH_PORT=3082 DSH_DESKTOP_PORT=6082 make superagent-build
 DSH_PORT=3082 DSH_DESKTOP_PORT=6082 make superagent-up
 docker compose -p dsh-superagent -f compose.yaml -f compose.superagent.yaml logs --no-color deepseek-harness
 ```
 
-从日志中取当前 `dsh web:` 的 token，在浏览器打开 `http://127.0.0.1:3082/?token=...`。进入侧栏 **Superagent**；首次显示“尚未配置仓库”等提示属于待配置状态。使用 `DSH_SUPERAGENT_WORKSPACE=/absolute/path/to/project` 指定专用于它的项目目录，或保留默认独立工作区卷。GHCR 用户可在上述 Make 命令前加 `DSH_IMAGE_REPOSITORY=ghcr.io/runzhliu/deepseek-harness`。
+也可以直接 `docker compose -p dsh-superagent -f compose.yaml -f compose.superagent.yaml up -d --build`。从日志中取当前 `dsh web:` 的 token，在浏览器打开 `http://127.0.0.1:3082/?token=...`，进入侧栏 **Superagent**。使用 `DSH_SUPERAGENT_WORKSPACE=/absolute/path/to/project` 指定专用项目目录，或保留默认独立工作区卷。
 
-1. 在 DSH 设置中配置自己的模型；镜像不内置任何 API Key。
-2. 在专用容器内登录 Agent 的 GitHub 账号：`docker compose -p dsh-superagent -f compose.yaml -f compose.superagent.yaml exec deepseek-harness gh auth login --web --git-protocol https`。CLI 配置保存在此实例的数据卷中。
-3. 在 Superagent → 设置 → 来源中填写 GitHub 仓库与 `/usr/local/bin/gh`，配置允许发起工作的账号、规则和执行目录。先用仅观察模式核对行为，再按需要启用处理。飞书还需要额外安装、配置上游要求的 `lark-cli`。
+GitLab 与推推由环境变量驱动：
+
+- 每次以 Web profile 启动时，入口脚本先执行 `node /opt/dsh-superagent/lib/gitlab-seed.js`，在插件锁内把环境变量写入编排库：`TUITUI_APPID` 打开推推来源，`GITLAB_PROJECT_ID` 或 `GITLAB_API_BASE_URL` 打开 GitLab 来源，并一次性写入 GitLab 规则、Skill、交付文本和准入格。面板里已有的改动不会被覆盖；没有变化时不写库。
+- 同时以 `--patch superagent/sources.cordis.patch.yml` 加载 GitLab / 推推插件，未配置对应变量时插件保持禁用；设置 `MODEL_API_KEY` 时再加载 `scripts/superagent-model-patch.cjs` 按 `MODEL_*` 生成的字面量 patch，把 TokenHub 设为默认模型。
+- 面板中为单个 GitLab 项目指定的 `secretEnv` / `writeTokenEnv` 等变量写入 `superagent.env`（不入库、不提交）。
+- GitLab Webhook 只需暴露 `POST /webhooks/gitlab`：加上 `-f compose.gitlab-webhook.yaml`，由一个只代理该路径的 nginx 监听 `${GITLAB_WEBHOOK_BIND:-127.0.0.1}:${GITLAB_WEBHOOK_PORT:-3083}`，面板与管理 API 一律 404。
+- Agent 通过 `gitlab_cli` 工具操作 wisgit（宿主侧 glab，令牌按项目隔离）；需要交互式 glab 时在容器内 `glab auth login --hostname wisgit.qihoo.net`，配置保存在实例数据卷的 `GLAB_CONFIG_DIR` 中。
+
+1. 未设置 `MODEL_API_KEY` 时，在 DSH 设置中配置自己的模型；镜像不内置任何 API Key。
+2. 当前原型仍要求一个 GitHub 账号和仓库作为部署仓库：只配 GitLab 时，编排器会提示未设置仓库并保持暂停。需要时在容器内登录：`docker compose -p dsh-superagent -f compose.yaml -f compose.superagent.yaml exec deepseek-harness gh auth login --web --git-protocol https`。
+3. 在 Superagent → 设置中核对来源、允许发起工作的账号、规则和执行目录，先用仅观察模式核对行为，再解除暂停。
 
 该原型的 Executor 在容器内使用 `danger-full-access`；只挂载它需要的项目目录，不挂载 Docker Socket 或个人整个 home。它应单独运行，不与个人 DSH 混用。镜像会拒绝初始化已有普通 DSH 数据的卷；后续重启保留已保存的配置，不自动覆盖或重新暂停你的设置。`make superagent-down` 停止专用实例并保留数据。
 
-容器适配增加当前 DSH 预发布版兼容声明、显式配置的宿主回环端口校验，并为原型管理 API 接入 DSH 的 cookie 登录校验；保留同源检查。仅支持回环入口，Super Agent 管理面不承诺现有 LAN overlay / Ingress 接入。构建验证源码 SHA-256，使用上游锁文件，并运行原型测试；运行时只保留插件发行文件与锁定的生产依赖。维护者执行 `make superagent-build` / `make superagent-smoke`，或运行 **Publish Super Agent images** 工作流，在 amd64 / arm64 原生测试后发布不可变标签。
+容器适配增加当前 DSH 预发布版兼容声明、显式配置的宿主回环端口校验，并为原型管理 API 接入 DSH 的 cookie 登录校验；保留同源检查。管理面仅支持回环入口（或 `DSH_SUPERAGENT_TRUSTED_ORIGIN` 指定的唯一 HTTPS 源）。构建使用 vendored 锁文件，运行类型检查与原型测试；运行时只保留插件发行文件与锁定的生产依赖。维护者执行 `make superagent-build` / `make superagent-smoke`，或运行 **Publish Super Agent images** 工作流，在 amd64 / arm64 原生测试后发布不可变标签。
 
 ![Superagent 预装镜像的浅色初始界面](assets/deepseek-harness-superagent.png)
 

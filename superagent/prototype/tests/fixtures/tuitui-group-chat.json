@@ -1,0 +1,18 @@
+{
+  "event_id": "fixture-group-chat-1",
+  "header": {},
+  "body": {
+    "event": "group_chat",
+    "data": {
+      "group_id": "7653013246214836",
+      "group_name": "test",
+      "at_me": true,
+      "at": [{"is_at_all": false, "cid": "bot", "uid": "bot", "name": "WisGit守护者"}],
+      "msgid": "7703864509703712702",
+      "msg_type": "text",
+      "text": "@WisGit守护者\u2004帮我确认一下",
+      "user_account": "zhangzhaofa",
+      "timestamp": "1762159732"
+    }
+  }
+}

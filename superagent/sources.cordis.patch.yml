@@ -1,0 +1,7 @@
+# dsh-superagent GitLab (wisgit) and TuiTui Source plugins, added by the Super Agent entrypoint as the last --patch.
+# Each plugin loads only when the container environment names its Source, so an image started without them keeps
+# both off; the entrypoint's seed step writes the matching Source settings before DSH starts.
+- id: dsh-superagent-gitlab
+  disabled: !!js '!(process.env.GITLAB_PROJECT_ID || process.env.GITLAB_API_BASE_URL)'
+- id: dsh-superagent-tuitui
+  disabled: !!js '!process.env.TUITUI_APPID'

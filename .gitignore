@@ -1,5 +1,7 @@
 .env
 .env.lan
+# Per-project GitLab secrets read by compose.superagent.yaml.
+superagent.env
 .DS_Store
 *.log
 .bash_history
@@ -15,3 +17,7 @@ compose.local.yaml
 skills/
 test/.npm-cache/
 test/
+
+# Vendored dsh-superagent prototype is committed source (its own .gitignore covers build output);
+# the root skills/ rule above must not swallow its packaged skills.
+!superagent/prototype/skills/

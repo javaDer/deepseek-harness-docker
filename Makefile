@@ -7,7 +7,9 @@ PNPM_VERSION ?= 10.15.1
 DSH_MARKET_VERSION ?= 1.66.9
 MARKET_IMAGE_VERSION ?= $(IMAGE_VERSION)-market.1
 SUPERAGENT_IMAGE_VERSION ?= $(IMAGE_VERSION)-superagent.1
-SUPERAGENT_REVISION ?= 6337fc823ce20251c8de8085948165c81aaa701e
+# Built locally from the vendored dsh-superagent source in superagent/prototype/ (GitLab and TuiTui); never the upstream tag of the same name.
+SUPERAGENT_IMAGE_REPOSITORY ?= localhost/dsh-superagent
+JDK8_IMAGE ?= docker.io/library/maven:3.6.3-jdk-8
 BROWSER_PLUGIN_VERSION ?= 0.1.6
 BWRAP_IMAGE_VERSION ?= $(IMAGE_VERSION)-bwrap.1
 UNGOOGLED_CHROMIUM_VERSION ?= 152.0.7977.82-1
@@ -104,13 +106,13 @@ market-pull:
 
 .PHONY: superagent-build superagent-smoke superagent-pull superagent-up superagent-down
 superagent-build:
-	docker build --file Dockerfile.superagent --build-arg BASE_IMAGE=$(IMAGE):$(MARKET_IMAGE_VERSION) --build-arg SUPERAGENT_IMAGE_VERSION=$(SUPERAGENT_IMAGE_VERSION) --build-arg SUPERAGENT_REVISION=$(SUPERAGENT_REVISION) --build-arg IMAGE_REVISION=$$(git describe --always --dirty) --tag $(IMAGE):$(SUPERAGENT_IMAGE_VERSION) .
+	docker build --file Dockerfile.superagent --build-arg BASE_IMAGE=$(IMAGE):$(MARKET_IMAGE_VERSION) --build-arg NODE_IMAGE=$(NODE_IMAGE) --build-arg JDK8_IMAGE=$(JDK8_IMAGE) --build-arg SUPERAGENT_IMAGE_VERSION=$(SUPERAGENT_IMAGE_VERSION) --build-arg IMAGE_REVISION=$$(git describe --always --dirty) --tag $(SUPERAGENT_IMAGE_REPOSITORY):$(SUPERAGENT_IMAGE_VERSION) .
 
 superagent-smoke:
-	node scripts/superagent-smoke.cjs $(IMAGE):$(SUPERAGENT_IMAGE_VERSION)
+	node scripts/superagent-smoke.cjs $(SUPERAGENT_IMAGE_REPOSITORY):$(SUPERAGENT_IMAGE_VERSION)
 
 superagent-pull:
-	docker compose -p dsh-superagent -f compose.yaml -f compose.superagent.yaml pull
+	docker pull $(IMAGE):$(MARKET_IMAGE_VERSION)
 
 superagent-up:
 	docker compose -p dsh-superagent -f compose.yaml -f compose.superagent.yaml up -d --no-build
@@ -139,6 +141,7 @@ lan-logs:
 
 compose-check:
 	docker compose -p dsh-superagent -f compose.yaml -f compose.superagent.yaml config --quiet
+	docker compose -p dsh-superagent -f compose.yaml -f compose.superagent.yaml -f compose.gitlab-webhook.yaml config --quiet
 	docker compose config --quiet
 	docker compose -f compose.yaml -f compose.market.yaml config --quiet
 	docker compose -f compose.yaml -f compose.bwrap.yaml config --quiet
@@ -156,6 +159,9 @@ plugin-check:
 	@for file in plugins/dsh-alertmanager/*.js; do node --check "$$file"; done
 	node --check plugins/dsh-alertmanager/integration/install-panel.cjs
 	node --check scripts/superagent-init.cjs
+	node --test scripts/superagent-init.test.cjs
+	node --check scripts/superagent-model-patch.cjs
+	node --test scripts/superagent-model-patch.test.cjs
 	node --check scripts/superagent-smoke.cjs
 	sh -n scripts/deepseek-harness-superagent-entrypoint
 	node --check scripts/dsh-web-relay.cjs

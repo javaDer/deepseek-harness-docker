@@ -1,18 +1,46 @@
-# Run as a separate project: docker compose -p dsh-superagent -f compose.yaml -f compose.superagent.yaml up -d --no-build
+# Run as a separate project. The image is built from the vendored dsh-superagent source in
+# superagent/prototype/, so build it here instead of pulling the upstream image, which carries
+# neither the GitLab (wisgit) nor the TuiTui Source:
+#
+#   docker compose -p dsh-superagent -f compose.yaml -f compose.superagent.yaml up -d --build
 services:
   deepseek-harness:
     build:
+      context: .
       dockerfile: Dockerfile.superagent
       args:
         BASE_IMAGE: ${DSH_IMAGE_REPOSITORY:-docker.io/runzhliu/deepseek-harness}:${MARKET_IMAGE_VERSION:-0.2.2-rc.3-r1-market.1}
         SUPERAGENT_IMAGE_VERSION: ${SUPERAGENT_IMAGE_VERSION:-0.2.2-rc.3-r1-superagent.1}
-    image: ${DSH_IMAGE_REPOSITORY:-docker.io/runzhliu/deepseek-harness}:${SUPERAGENT_IMAGE_VERSION:-0.2.2-rc.3-r1-superagent.1}
+    # A local name on purpose: the same tag under docker.io/runzhliu is the upstream image without GitLab and TuiTui,
+    # and a pull of localhost/ fails loudly instead of silently starting it.
+    image: ${SUPERAGENT_IMAGE_REPOSITORY:-localhost/dsh-superagent}:${SUPERAGENT_IMAGE_VERSION:-0.2.2-rc.3-r1-superagent.1}
+    # Optional per-project secrets that a GitLab project names in the panel (secretEnv, writeTokenEnv); never committed.
+    env_file:
+      - path: superagent.env
+        required: false
     environment:
       DSH_SUPERAGENT_PUBLIC_PORT: ${DSH_PORT:-3080}
       # Exact HTTPS origin; leave empty for loopback-only management APIs.
       DSH_SUPERAGENT_TRUSTED_ORIGIN: ${DSH_SUPERAGENT_TRUSTED_ORIGIN:-}
       # Public HTTPS Caddy serves /novnc-* on the same origin; do not expose :6082 directly.
       DSH_DESKTOP_PUBLIC_PORT: ${DSH_DESKTOP_PUBLIC_PORT:-443}
+      # TuiTui: TUITUI_APPID turns the Source on; the entrypoint seeds it into the orchestrator database on every start.
+      TUITUI_APPID: ${TUITUI_APPID:-}
+      TUITUI_SECRET: ${TUITUI_SECRET:-}
+      TUITUI_GROUP_ID: ${TUITUI_GROUP_ID:-}
+      TUITUI_ALLOWED_USER_IDS: ${TUITUI_ALLOWED_USER_IDS:-}
+      TUITUI_SEND_BASE_URL: ${TUITUI_SEND_BASE_URL:-}
+      TUITUI_WEBSOCKET_URL: ${TUITUI_WEBSOCKET_URL:-}
+      # GitLab (wisgit): GITLAB_PROJECT_ID or GITLAB_API_BASE_URL turns the Source on.
+      GITLAB_API_BASE_URL: ${GITLAB_API_BASE_URL:-}
+      GITLAB_PROJECT_ID: ${GITLAB_PROJECT_ID:-}
+      GITLAB_WEBHOOK_SECRET: ${GITLAB_WEBHOOK_SECRET:-}
+      GITLAB_READ_TOKEN: ${GITLAB_READ_TOKEN:-}
+      # Optional TokenHub model: MODEL_API_KEY loads the patch scripts/superagent-model-patch.cjs renders as the default model.
+      MODEL_API_KEY: ${MODEL_API_KEY:-}
+      MODEL_BASE_URL: ${MODEL_BASE_URL:-}
+      MODEL_ID: ${MODEL_ID:-}
+      MODEL_CONTEXT_WINDOW: ${MODEL_CONTEXT_WINDOW:-}
     volumes:
       - dsh-superagent-home:/home/node/.dsh
       - ${DSH_SUPERAGENT_WORKSPACE:-dsh-superagent-workspace}:/workspace

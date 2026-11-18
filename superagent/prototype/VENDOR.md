@@ -1,0 +1,20 @@
+# Vendored dsh-superagent prototype
+
+Snapshot of the dsh-superagent-prototype application, vendored so `Dockerfile.superagent`
+builds the Super Agent image from this repository instead of an upstream tarball.
+
+- Source: `dsh-superagent-prototype`, branch `merge-harness-wechat`, commit `506e56e`
+  (local checkout `~/Work/orca/dsh-superagent-prototype/mergen` at vendor time).
+- Carries the GitLab (wisgit) and TuiTui Sources, the offline `gitlab-seed`, and the
+  DSH 0.2.2 container compatibility formerly applied via `container-compat.patch`.
+- Excluded from the snapshot: `harness/` (this packaging repo lives there as a subtree),
+  `node_modules/`, `lib/` (build output), `.git/`, `.env*`, `._*`, `.DS_Store`,
+  `.artifacts/`, `coverage/`.
+- `docs/`, `examples/`, `scripts/`, `docker/` are test dependencies (`tests/docs.spec.ts`,
+  `service-script.spec.ts`, `configure.spec.ts`), not dead weight — keep them.
+- `.dockerignore` and `.gitignore` are test dependencies too: `tests/locales.spec.ts`
+  reads both and requires the AppleDouble exclusion lines.
+
+Do not edit this tree in place: `tests/docs.spec.ts` requires `docs/007-architecture.md`
+to list every `src/` and `tests/` file exactly. To refresh, re-copy the items above from
+the prototype checkout and update the commit recorded here.

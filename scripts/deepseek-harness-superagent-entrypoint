@@ -15,4 +15,26 @@ if [ -n "${origin}" ]; then
        esac ;;
   esac
 fi
+# Booting the Super Agent Web profile (the init step above has already refused anything else): seed the GitLab (wisgit)
+# and TuiTui deployment the environment names into the orchestrator database, under the lock the running plugin takes,
+# then load their Source plugins and, when MODEL_API_KEY is set, the TokenHub model overlay. The launcher reads --patch
+# only before the app's own arguments, so the overlays go right after the profile selector.
+if [ -f "${DSH_HOME}/.superagent-container.json" ]; then
+  case "${1:-} ${2:-}" in
+    "web "*) selector=1 ;;
+    "--profile web") selector=2 ;;
+    *) selector=0 ;;
+  esac
+  if [ "${selector}" != 0 ]; then
+    node /opt/dsh-superagent/lib/gitlab-seed.js "${DSH_HOME}/state/superagent" /opt/dsh-superagent/seed
+    overlays="--patch /opt/deepseek-harness/superagent-sources.cordis.patch.yml"
+    if [ -n "${MODEL_API_KEY:-}" ]; then
+      model_patch="${TMPDIR:-/tmp}/dsh-superagent-model.cordis.patch.yml"
+      node /opt/deepseek-harness/superagent-model-patch.cjs "${model_patch}"
+      overlays="${overlays} --patch ${model_patch}"
+    fi
+    if [ "${selector}" = 1 ]; then shift; set -- web ${overlays} "$@"
+    else shift 2; set -- --profile web ${overlays} "$@"; fi
+  fi
+fi
 exec /usr/local/bin/deepseek-harness-market-entrypoint "$@"

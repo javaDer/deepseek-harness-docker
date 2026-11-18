@@ -1,0 +1,5 @@
+{
+  "event_id": "fixture-keepalive-1",
+  "header": {},
+  "body": {"event": "keepalive"}
+}

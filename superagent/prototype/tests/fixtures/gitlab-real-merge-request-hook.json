@@ -1,0 +1,147 @@
+{
+  "object_kind": "merge_request",
+  "event_type": "merge_request",
+  "user": {
+    "id": 32,
+    "name": "zhangzhaofa",
+    "username": "zhangzhaofa"
+  },
+  "project": {
+    "id": 1789,
+    "name": "zqzt-mdm-monorepo",
+    "web_url": "https://wisgit.qihoo.net/mis-dev3/zqzt-mdm-monorepo",
+    "git_ssh_url": "ssh://git@wisgit.qihoo.net:2222/mis-dev3/zqzt-mdm-monorepo.git",
+    "git_http_url": "https://wisgit.qihoo.net/mis-dev3/zqzt-mdm-monorepo.git",
+    "namespace": "mis-dev3",
+    "visibility_level": 0,
+    "path_with_namespace": "mis-dev3/zqzt-mdm-monorepo",
+    "default_branch": "master",
+    "ci_config_path": "",
+    "homepage": "https://wisgit.qihoo.net/mis-dev3/zqzt-mdm-monorepo",
+    "url": "ssh://git@wisgit.qihoo.net:2222/mis-dev3/zqzt-mdm-monorepo.git",
+    "ssh_url": "ssh://git@wisgit.qihoo.net:2222/mis-dev3/zqzt-mdm-monorepo.git",
+    "http_url": "https://wisgit.qihoo.net/mis-dev3/zqzt-mdm-monorepo.git"
+  },
+  "object_attributes": {
+    "assignee_id": null,
+    "author_id": 32,
+    "created_at": "2026-11-03T20:24:29.417+08:00",
+    "draft": false,
+    "head_pipeline_id": 77509,
+    "id": 32898,
+    "iid": 5,
+    "last_edited_at": null,
+    "last_edited_by_id": null,
+    "merge_commit_sha": null,
+    "merge_error": null,
+    "merge_params": {
+      "force_remove_source_branch": true
+    },
+    "merge_status": "cannot_be_merged",
+    "merge_user_id": null,
+    "merge_when_pipeline_succeeds": false,
+    "milestone_id": null,
+    "source_branch": "develop",
+    "source_project_id": 1789,
+    "squash_commit_sha": null,
+    "state_id": 2,
+    "target_branch": "master",
+    "target_project_id": 1789,
+    "time_estimate": 0,
+    "title": "[probe] develop -> master",
+    "updated_at": "2026-11-03T20:25:11.413+08:00",
+    "updated_by_id": 32,
+    "prepared_at": "2026-11-03T20:24:39.820+08:00",
+    "assignee_ids": [],
+    "blocking_discussions_resolved": true,
+    "detailed_merge_status": "not_open",
+    "first_contribution": false,
+    "human_time_change": null,
+    "human_time_estimate": null,
+    "human_total_time_spent": null,
+    "labels": [
+      {
+        "id": 4947,
+        "title": "merge-train::ready",
+        "color": "#428BCA",
+        "project_id": 1789,
+        "created_at": "2026-10-30T13:36:49.386+08:00",
+        "updated_at": "2026-10-30T13:36:49.386+08:00",
+        "template": false,
+        "type": "ProjectLabel",
+        "group_id": null
+      }
+    ],
+    "last_commit": {
+      "id": "23d5e56d2a72e3405de2e8bc7c3cd1f6b6f76a1c",
+      "message": "chore: skill 安装产物不入库\n",
+      "title": "chore: skill 安装产物不入库",
+      "timestamp": "2026-10-30T13:08:50+08:00",
+      "url": "https://wisgit.qihoo.net/mis-dev3/zqzt-mdm-monorepo/-/commit/23d5e56d2a72e3405de2e8bc7c3cd1f6b6f76a1c",
+      "author": {
+        "name": "zhangzhaofa"
+      }
+    },
+    "merged_at": null,
+    "reviewer_ids": [],
+    "source": {
+      "id": 1789,
+      "name": "zqzt-mdm-monorepo",
+      "web_url": "https://wisgit.qihoo.net/mis-dev3/zqzt-mdm-monorepo",
+      "git_ssh_url": "ssh://git@wisgit.qihoo.net:2222/mis-dev3/zqzt-mdm-monorepo.git",
+      "git_http_url": "https://wisgit.qihoo.net/mis-dev3/zqzt-mdm-monorepo.git",
+      "namespace": "mis-dev3",
+      "visibility_level": 0,
+      "path_with_namespace": "mis-dev3/zqzt-mdm-monorepo",
+      "default_branch": "master",
+      "ci_config_path": "",
+      "homepage": "https://wisgit.qihoo.net/mis-dev3/zqzt-mdm-monorepo",
+      "url": "ssh://git@wisgit.qihoo.net:2222/mis-dev3/zqzt-mdm-monorepo.git",
+      "ssh_url": "ssh://git@wisgit.qihoo.net:2222/mis-dev3/zqzt-mdm-monorepo.git",
+      "http_url": "https://wisgit.qihoo.net/mis-dev3/zqzt-mdm-monorepo.git"
+    },
+    "state": "closed",
+    "system": false,
+    "target": {
+      "id": 1789,
+      "name": "zqzt-mdm-monorepo",
+      "web_url": "https://wisgit.qihoo.net/mis-dev3/zqzt-mdm-monorepo",
+      "git_ssh_url": "ssh://git@wisgit.qihoo.net:2222/mis-dev3/zqzt-mdm-monorepo.git",
+      "git_http_url": "https://wisgit.qihoo.net/mis-dev3/zqzt-mdm-monorepo.git",
+      "namespace": "mis-dev3",
+      "visibility_level": 0,
+      "path_with_namespace": "mis-dev3/zqzt-mdm-monorepo",
+      "default_branch": "master",
+      "ci_config_path": "",
+      "homepage": "https://wisgit.qihoo.net/mis-dev3/zqzt-mdm-monorepo",
+      "url": "ssh://git@wisgit.qihoo.net:2222/mis-dev3/zqzt-mdm-monorepo.git",
+      "ssh_url": "ssh://git@wisgit.qihoo.net:2222/mis-dev3/zqzt-mdm-monorepo.git",
+      "http_url": "https://wisgit.qihoo.net/mis-dev3/zqzt-mdm-monorepo.git"
+    },
+    "target_branch_protected": true,
+    "time_change": 0,
+    "total_time_spent": 0,
+    "url": "https://wisgit.qihoo.net/mis-dev3/zqzt-mdm-monorepo/-/merge_requests/5",
+    "work_in_progress": false,
+    "action": "open"
+  },
+  "labels": [
+    {
+      "id": 4947,
+      "title": "merge-train::ready",
+      "color": "#428BCA",
+      "project_id": 1789,
+      "created_at": "2026-10-30T13:36:49.386+08:00",
+      "updated_at": "2026-10-30T13:36:49.386+08:00",
+      "template": false,
+      "type": "ProjectLabel",
+      "group_id": null
+    }
+  ],
+  "changes": {},
+  "repository": {
+    "name": "zqzt-mdm-monorepo",
+    "url": "ssh://git@wisgit.qihoo.net:2222/mis-dev3/zqzt-mdm-monorepo.git",
+    "homepage": "https://wisgit.qihoo.net/mis-dev3/zqzt-mdm-monorepo"
+  }
+}

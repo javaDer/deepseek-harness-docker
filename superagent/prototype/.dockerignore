@@ -1,0 +1,11 @@
+.git
+node_modules
+lib
+.artifacts
+coverage
+.env
+*.log
+# macOS AppleDouble stubs ride along when a tree is copied from a Mac; a locale file named ._en.json fails plugin validation.
+**/._*
+.DS_Store
+**/.DS_Store

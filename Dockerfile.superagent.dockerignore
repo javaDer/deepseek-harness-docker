@@ -1,0 +1,26 @@
+# BuildKit reads this file instead of the context's .dockerignore when building Dockerfile.superagent.
+# The builder needs the vendored dsh-superagent source (including docs/ and docker/configure.mjs that
+# its tests read) plus only the packaging files the Dockerfile copies; everything else stays out.
+*
+!scripts/
+scripts/*
+!scripts/superagent-init.cjs
+!scripts/superagent-model-patch.cjs
+!scripts/deepseek-harness-superagent-entrypoint
+!superagent/
+superagent/*
+!superagent/prototype/
+!superagent/sources.cordis.patch.yml
+!superagent/runtime/
+superagent/runtime/*
+!superagent/runtime/package.json
+!superagent/runtime/package-lock.json
+
+# Local build output and secrets never ride along; a locale file named ._en.json fails plugin validation.
+superagent/prototype/**/node_modules
+superagent/prototype/lib
+superagent/prototype/**/.env
+superagent/prototype/**/.env.*
+superagent/prototype/**/*.log
+superagent/prototype/**/._*
+superagent/prototype/**/.DS_Store

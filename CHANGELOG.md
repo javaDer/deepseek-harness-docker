@@ -19,6 +19,9 @@ All notable changes to this project are documented here.
 
 ## Unreleased
 
+- Build the Super Agent image from the vendored dsh-superagent source (`superagent/prototype/`) as `localhost/dsh-superagent`, with the GitLab (wisgit) and TuiTui Sources, their environment seed step, JDK 8 / Maven 3.6.3 and `glab`; add the optional `compose.gitlab-webhook.yaml` webhook entry.
+- Remove the experimental WeChat integration layer (Bridge, iLink/ClawBot provider, Source plugin, image and Compose overlay).
+
 ## 0.1.28 - 2026-11-03
 
 - Upgrade DSH and matching official Browser Use packages to `0.2.2-alpha.3`, with fresh immutable container revisions.
