@@ -3,9 +3,12 @@
 ARG NODE_IMAGE=docker.io/library/node:24-trixie
 ARG BASE_IMAGE=docker.io/runzhliu/deepseek-harness:0.2.2-rc.3-r1-market.1
 ARG JDK8_IMAGE=docker.io/library/maven:3.6.3-jdk-8
+# JDK 21 and Maven 3.9.11 for the `jdk21-maven` toolchain; the internal CI image of the same tag can be passed with --build-arg.
+ARG JDK21_IMAGE=docker.io/library/maven:3.9.11-eclipse-temurin-21
 # JDK 8 and Maven 3.6.3 come from the image GitLab CI runs, so a GitLab ticket's `jdk8-maven` verification runs the toolchain
 # its pipeline ran; they are copied because Debian no longer packages JDK 8.
 FROM ${JDK8_IMAGE} AS jdk8
+FROM ${JDK21_IMAGE} AS jdk21
 
 # Built from the vendored dsh-superagent source in superagent/prototype/ (see superagent/prototype/VENDOR.md),
 # which carries the GitLab (wisgit) and TuiTui Sources and DSH 0.2.2 container compatibility.
@@ -64,6 +67,10 @@ RUN apt-get update \
     && chown node:node /opt/dsh-superagent /opt/deepseek-harness/superagent-template
 COPY --from=jdk8 /usr/local/openjdk-8 /opt/jdk8
 COPY --from=jdk8 /usr/share/maven /opt/maven363
+COPY --from=jdk21 /opt/java/openjdk /opt/jdk21
+COPY --from=jdk21 /usr/share/maven /opt/maven3911
+# The toolchain puts only $JAVA21_HOME/bin first on PATH, so Maven 3.9.11 must be reachable there to win over the default 3.6.3.
+RUN ln -s /opt/maven3911/bin/mvn /opt/jdk21/bin/mvn
 COPY --from=superagent-builder --chown=node:node /out/package/ /opt/dsh-superagent/
 COPY --from=superagent-builder --chown=node:node /out/runtime/node_modules/ /opt/dsh-superagent/node_modules/
 COPY --from=superagent-builder --chown=node:node /out/defaults/ /opt/deepseek-harness/superagent-defaults/
@@ -85,11 +92,12 @@ COPY superagent/sources.cordis.patch.yml /opt/deepseek-harness/superagent-source
 COPY scripts/deepseek-harness-superagent-entrypoint /usr/local/bin/deepseek-harness-superagent-entrypoint
 RUN chmod 0755 /usr/local/bin/deepseek-harness-superagent-entrypoint
 USER node
-# JAVA8_HOME is what the `jdk8-maven` toolchain hands a GitLab ticket's verification as JAVA_HOME.
+# JAVA8_HOME / JAVA21_HOME are what the `jdk8-maven` / `jdk21-maven` toolchains hand a GitLab ticket's verification as JAVA_HOME.
 # glab is the first-class CLI for GitLab (wisgit); its auth persists in the dedicated volume.
 ENV GH_CONFIG_DIR=/home/node/.dsh/gh-superagent \
     GLAB_CONFIG_DIR=/home/node/.dsh/glab-superagent \
     JAVA8_HOME=/opt/jdk8 \
+    JAVA21_HOME=/opt/jdk21 \
     PATH=/opt/jdk8/bin:/opt/maven363/bin:$PATH
 WORKDIR /workspace
 ARG SUPERAGENT_IMAGE_VERSION=0.2.2-rc.3-r1-superagent.1

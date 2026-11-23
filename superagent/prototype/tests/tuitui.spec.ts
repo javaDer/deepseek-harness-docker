@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { TuituiSubscribeOptions } from '@qihoo/tuitui-bot-sdk'
-import { approvalCard, approvalCardPush, receiveTuiTuiEvent, runTuiTui, sendTuiTui, type TuiTuiClient, type TuiTuiConfig } from '../src/sources/tuitui.ts'
+import { approvalCard, approvalCardPush, receiveTuiTuiEvent, runTuiTui, sendTuiTui, tuituiKind, type TuiTuiClient, type TuiTuiConfig } from '../src/sources/tuitui.ts'
 import type { SourceContext } from '../src/sources/host.ts'
+import { SettingsSchema, settingsPolicy } from '../src/policy.ts'
+import { SourceRegistry } from '../src/sources/registry.ts'
 import type { OutboundMessage } from '../src/core/index.ts'
 import groupChat from './fixtures/tuitui-group-chat.json' with { type: 'json' }
 import keepalive from './fixtures/tuitui-keepalive.json' with { type: 'json' }
@@ -81,6 +83,83 @@ describe('TuiTui', () => {
     await receiveTuiTuiEvent(h, socket, JSON.stringify({ event_id: 'evt-3', header: {}, body: { event: 'group_chat', data: { group_id: 'g1', at_me: false, msgid: 'msg-3', user_account: 'alice', timestamp: '1679454800', text: 'hello' } } }), config)
     expect(receive).not.toHaveBeenCalled()
     expect(socket.send).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('TuiTui per-group listen mode', () => {
+  const watched: TuiTuiConfig = { ...config, groups: [{ groupId: 'g1' }, { groupId: 'g2', listen: 'mentions' }, { groupId: 'g3', listen: 'all' }] }
+  const frame = (id: string, group: string, atMe: boolean, text: string) => JSON.stringify({ event_id: id, header: {},
+    body: { event: 'group_chat', data: { group_id: group, at_me: atMe, msgid: `msg-${id}`, user_account: 'bob', timestamp: '1679454800', text } } })
+  const run = async (data: string, extra: Record<string, unknown> = {}) => {
+    const { context: base, receive } = context()
+    const ctx = { ...base, receive, ...extra }
+    await receiveTuiTuiEvent(ctx as never, { send: vi.fn() }, data, watched)
+    return { receive, state: base.state as { get: <V>(k: string) => V | undefined } }
+  }
+  it('parses a stored group without listen as mentions only', () => {
+    const parsed = tuituiKind.schema.parse({ groups: [{ groupId: 'old' }] })
+    expect(parsed.groups[0]!.listen).toBeUndefined()
+    expect(tuituiKind.scope!({ meta: { groupId: 'old' } }, parsed)).toEqual({ listened: true, observed: false, row: 'old' })
+    expect(() => tuituiKind.schema.parse({ groups: [{ groupId: 'x', listen: '*' }] })).toThrow()
+  })
+  it('keeps ignoring unmentioned messages in default and mentions groups', async () => {
+    for (const group of ['g1', 'g2']) {
+      const { receive, state } = await run(frame(`quiet-${group}`, group, false, 'pipeline is red'))
+      expect(receive).not.toHaveBeenCalled()
+      expect(state.get(`tuitui-event:quiet-${group}`)).toMatchObject({ status: 'ignored', reason: 'not_mentioned' })
+    }
+  })
+  it('receives an unmentioned message from anyone in an all group as an unaddressed Trigger', async () => {
+    const { receive } = await run(frame('all-1', 'g3', false, 'pipeline is red again'))
+    expect(receive).toHaveBeenCalledTimes(1)
+    const trigger = receive.mock.calls[0]![0]
+    expect(trigger.addressed).toBeUndefined()
+    expect(trigger).toMatchObject({ actor: { source: 'tuitui', id: 'bob' }, meta: { groupId: 'g3', mentioned: false }, text: 'pipeline is red again' })
+  })
+  it('still marks a mention in an all group as addressed', async () => {
+    const { receive } = await run(frame('all-2', 'g3', true, '@bot fix it'))
+    expect(receive).toHaveBeenCalledWith(expect.objectContaining({ addressed: 'mention', meta: expect.objectContaining({ mentioned: true }) }))
+  })
+  it('never runs plain chat in an all group as a command', async () => {
+    const notify = vi.fn()
+    const extra = { notify, tickets: { get: () => undefined }, triggers: { get: () => undefined }, config: () => ({ projects: [] }) }
+    const { receive, state } = await run(frame('all-3', 'g3', false, '/approve t-1'), extra)
+    expect(notify).not.toHaveBeenCalled()
+    expect(state.get('tuitui-event:all-3')).toMatchObject({ status: 'received' })
+    expect(receive.mock.calls[0]![0].addressed).toBeUndefined()
+  })
+  it('ignores an unconfigured group even when another group listens to all', async () => {
+    const { receive, state } = await run(frame('other-1', 'g9', false, 'hello'))
+    expect(receive).not.toHaveBeenCalled()
+    expect(state.get('tuitui-event:other-1')).toMatchObject({ reason: 'group_not_configured' })
+  })
+  it('declares observed scope and an admission row for each configured group, without wildcards', () => {
+    expect(tuituiKind.scope!({ meta: { groupId: 'g2' } }, watched)).toEqual({ listened: true, observed: false, row: 'g2' })
+    expect(tuituiKind.scope!({ meta: { groupId: 'g3' } }, watched)).toEqual({ listened: true, observed: true, row: 'g3' })
+    expect(tuituiKind.scope!({ meta: { groupId: 'g9' } }, watched)).toEqual({ listened: false, reason: 'group_not_configured' })
+    const rows = tuituiKind.policy!.rows!(watched as never)
+    expect(rows.map(row => row.id)).toEqual(['g1', 'g2', 'g3'])
+    expect(rows[0]!.cells).toEqual({ listedUnaddressed: false, unlistedAddressed: true, unlistedUnaddressed: false })
+    expect(rows[2]!.cells).toEqual({ listedUnaddressed: true, unlistedAddressed: true, unlistedUnaddressed: true })
+  })
+  it('lets anyone in an all group originate an inferred candidate only through its own admission row', () => {
+    const settings = (admission: Record<string, unknown>, mode: 'off' | 'observe' | 'auto' = 'auto') => SettingsSchema.parse({ eval: { mode },
+      sources: { tuitui: { enabled: true, config: watched } }, policy: { sources: { tuitui: { allowed: [], admission } } } })
+    const gate = (s: ReturnType<typeof settings>, groupId: string, addressed?: 'mention') => {
+      const sources = new SourceRegistry(() => s)
+      sources.register(tuituiKind)
+      const thread = { key: `tuitui:${groupId}:m`, ref: { source: 'tuitui', id: `${groupId}:m` }, createdAt: '', subscriptions: [], correlated: [], pending: [], meta: {} }
+      return settingsPolicy(s, sources).gate({ id: 't', source: 'tuitui', threads: [{ source: 'tuitui', id: `${groupId}:m` }], actor: { source: 'tuitui', id: 'bob' },
+        human: true, at: '', text: 'pipeline is red', ...addressed ? { addressed } : {}, meta: { groupId, messageId: 'm', mentioned: !!addressed } }, thread as never, [])
+    }
+    // Defaults keep the old behavior: an unlisted sender is ignored everywhere.
+    expect(gate(settings({}), 'g3')).toMatchObject({ admissible: false })
+    expect(gate(settings({ g3: { unlistedUnaddressed: 'inferred' } }), 'g3')).toMatchObject({ admissible: true, strength: 'inferred', basis: { row: 'g3', cell: 'unlistedUnaddressed' } })
+    expect(gate(settings({ g3: { unlistedUnaddressed: 'inferred' } }, 'off'), 'g3')).toMatchObject({ admissible: false })
+    // The g3 row grants nothing to the mentions-only g2.
+    expect(gate(settings({ g3: { unlistedUnaddressed: 'inferred' }, g2: { unlistedUnaddressed: 'inferred' } }), 'g2')).toMatchObject({ admissible: false })
+    expect(gate(settings({ g3: { unlistedAddressed: 'explicit' } }), 'g3', 'mention')).toMatchObject({ admissible: true, strength: 'explicit' })
+    expect(() => settings({ g3: { unlistedUnaddressed: 'explicit' } })).toThrow()
   })
 })
 

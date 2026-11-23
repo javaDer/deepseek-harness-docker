@@ -13,7 +13,9 @@ export const SOURCE = 'tuitui'
 const MAX_TEXT = 50_000
 const DEFAULT_SEND_BASE_URL = 'https://im.live.360.cn:8282/robot'
 const DEFAULT_WEBSOCKET_URL = 'wss://im.live.360.cn:8282/robot'
-const GroupSchema = z.object({ groupId: z.string().trim().min(1), name: z.string().trim().max(80).optional() }).strict()
+// A group without `listen` receives mentions only (the original behavior); `listen: 'all'` also receives messages that do not mention the bot; they reach the Policy as unaddressed (at most inferred) candidates.
+const GroupSchema = z.object({ groupId: z.string().trim().min(1), name: z.string().trim().max(80).optional(), listen: z.enum(['mentions', 'all']).optional() }).strict()
+type TuiTuiGroup = Pick<z.infer<typeof GroupSchema>, 'groupId' | 'listen'>
 const TuiTuiConfigSchema = z.object({
   appid: z.string().trim().default(''),
   secretEnv: z.string().trim().regex(/^[A-Za-z_][A-Za-z0-9_]*$/).default('DSH_SUPERAGENT_TUITUI_SECRET'),
@@ -149,11 +151,12 @@ const senderHumanOf = (event: Record<string, unknown>): boolean => {
   const senderType = stringOf(...across(event, ['sender_type', 'senderType', 'user_type', 'userType']))
   return senderType !== 'bot' && senderType !== 'app' && senderType !== 'robot'
 }
-const ignoredReason = (event: Record<string, unknown>, groupIds: readonly string[]): string => {
+const ignoredReason = (event: Record<string, unknown>, groups: readonly TuiTuiGroup[]): string => {
   const group = groupIdOf(event), message = eventMessageIdOf(event), sender = senderIdOf(event)
   if (!group) return 'missing_group_id'
-  if (!groupIds.includes(group)) return 'group_not_configured'
-  if (!mentionedOf(event)) return 'not_mentioned'
+  const configured = groups.find(entry => entry.groupId === group)
+  if (!configured) return 'group_not_configured'
+  if (configured.listen !== 'all' && !mentionedOf(event)) return 'not_mentioned'
   if (!message) return 'missing_message_id'
   if (!sender) return 'missing_sender_id'
   return 'unsupported_event'
@@ -204,14 +207,16 @@ export const tuituiChannel = (groupId: string, messageId: string): ChannelRef =>
 export const tuituiThreadId = (groupId: string, messageId: string, rootId?: string): string =>
   `${groupId}:${rootId || messageId}`
 export const tuituiTriggerId = (messageId: string): string => key(SOURCE, messageId)
-export function tuituiTrigger(event: Record<string, unknown>, groupIds: readonly string[]): Trigger | undefined {
+export function tuituiTrigger(event: Record<string, unknown>, groups: readonly TuiTuiGroup[]): Trigger | undefined {
   const groupId = groupIdOf(event), messageId = eventMessageIdOf(event), senderId = senderIdOf(event)
-  if (!groupId || !groupIds.includes(groupId) || !mentionedOf(event) || !messageId || !senderId) return undefined
+  const group = groups.find(entry => entry.groupId === groupId)
+  const mentioned = mentionedOf(event)
+  if (!groupId || !group || !(mentioned || group.listen === 'all') || !messageId || !senderId) return undefined
   const data = dataOf(event)
   const rootId = stringOf(data.root_id, data.rootId, data.reference_msgid, data.referenceMsgid)
   return { id: tuituiTriggerId(messageId), source: SOURCE, threads: [{ source: SOURCE, id: tuituiThreadId(groupId, messageId, rootId) }],
-    actor: { source: SOURCE, id: senderId }, human: senderHumanOf(event), addressed: 'mention', at: timeOf(event), text: messageTextOf(event),
-    channel: { ...tuituiChannel(groupId, messageId), address: { ...tuituiChannel(groupId, messageId).address, senderId } }, meta: { groupId, messageId, mentioned: true, ...(rootId ? { rootId } : {}) } }
+    actor: { source: SOURCE, id: senderId }, human: senderHumanOf(event), ...mentioned ? { addressed: 'mention' as const } : {}, at: timeOf(event), text: messageTextOf(event),
+    channel: { ...tuituiChannel(groupId, messageId), address: { ...tuituiChannel(groupId, messageId).address, senderId } }, meta: { groupId, messageId, mentioned, ...(rootId ? { rootId } : {}) } }
 }
 
 /**
@@ -236,10 +241,11 @@ export async function receiveTuiTuiEvent(ctx: Pick<SourceContext, 'state' | 'ato
   const bodyResult = body.event === 'keepalive' ? TuiTuiKeepaliveSchema.safeParse(body) : body.event === 'group_chat' ? TuiTuiGroupChatSchema.safeParse(body) : { success: false as const }
   const eventId = event.event_id
   const receiptKey = `tuitui-event:${eventId}`
-  const groupIds = config.groups.map(group => group.groupId)
-  const mentioned = bodyResult.success && body.event === 'group_chat' ? tuituiTrigger(event, groupIds) : undefined
+  const received = bodyResult.success && body.event === 'group_chat' ? tuituiTrigger(event, config.groups) : undefined
+  // Only a message that mentions the bot runs a command; plain chat in an `all` group never does.
+  const mentioned = received?.addressed === 'mention' ? received : undefined
   const command = mentioned && ctx.tickets && ctx.notify && ctx.config && ctx.triggers ? parseCommand(mentioned.text) : undefined
-  const trigger = command ? undefined : mentioned
+  const trigger = command ? undefined : received
   // A click on an interactive card carries the same `/approve <id>` command as a text reply.
   const click = ctx.tickets && ctx.notify && ctx.config && ctx.triggers ? interactiveClick(body) : undefined
   const clickCommand = click ? commandFromClick(click) : undefined
@@ -248,7 +254,7 @@ export async function receiveTuiTuiEvent(ctx: Pick<SourceContext, 'state' | 'ato
     const status = body.event === 'keepalive' ? 'keepalive' : command || clickCommand ? 'command' : trigger ? 'received' : 'ignored'
     ctx.state.set(receiptKey, { eventId, groupId: groupIdOf(event), messageId: eventMessageIdOf(event), senderId: senderIdOf(event), status,
       ...command || clickCommand ? { command: (command ?? clickCommand)!.name } : {},
-      ...body.event === 'keepalive' || trigger || command || clickCommand ? {} : { reason: bodyResult.success ? ignoredReason(event, groupIds) : 'invalid_or_unsupported_body' }, at: new Date().toISOString() })
+      ...body.event === 'keepalive' || trigger || command || clickCommand ? {} : { reason: bodyResult.success ? ignoredReason(event, config.groups) : 'invalid_or_unsupported_body' }, at: new Date().toISOString() })
     if (trigger) stash(ctx, trigger)
     if (command && mentioned) {
       const text = runCommand(ctx as CommandContext, mentioned.actor.id, command)
@@ -373,6 +379,7 @@ export const tuituiKind: SourceKind<TuiTuiConfig> = {
     { key: 'groups', type: 'rows', label: { zh: '允许发送的群', en: 'Allowed groups' }, columns: [
       { key: 'groupId', type: 'text', label: { zh: '群 ID', en: 'Group ID' } },
       { key: 'name', type: 'text', label: { zh: '名称', en: 'Name' }, optional: true },
+      { key: 'listen', type: 'select', label: { zh: '接收', en: 'Receive' }, options: [{ value: 'mentions', label: { zh: '仅 @', en: '@ only' } }, { value: 'all', label: { zh: '全部消息', en: 'All' } }] },
     ] },
     { key: 'sendBaseUrl', type: 'text', advanced: true, label: { zh: '发送 API 地址', en: 'Send API base URL' } },
     { key: 'websocketUrl', type: 'text', advanced: true, label: { zh: 'WebSocket 地址', en: 'WebSocket URL' } },
@@ -380,7 +387,8 @@ export const tuituiKind: SourceKind<TuiTuiConfig> = {
   health: ['websocket'],
   scope: ({ meta }, config) => {
     const groupId = typeof meta.groupId === 'string' ? meta.groupId : ''
-    return config.groups.some(group => group.groupId === groupId) ? { listened: true, observed: false, row: groupId } : { listened: false, reason: 'group_not_configured' }
+    const group = config.groups.find(entry => entry.groupId === groupId)
+    return group ? { listened: true, observed: group.listen === 'all', row: groupId } : { listened: false, reason: 'group_not_configured' }
   },
   policy: {
     unnamed: { person: { zh: '推推用户', en: 'TuiTui user' }, bot: { zh: '推推机器人', en: 'TuiTui bot' } },
@@ -391,6 +399,12 @@ export const tuituiKind: SourceKind<TuiTuiConfig> = {
     fields: [{ key: 'allowed', type: 'rows', label: { zh: '能发起工作的推推用户', en: 'TuiTui users who may originate work' },
       columns: [{ key: 'id', type: 'text', label: { zh: '用户 ID / 域账号', en: 'User ID / account' } }, { key: 'name', type: 'text', label: { zh: '名字', en: 'Name' }, optional: true }] }],
     explicit: { zh: '名单内的人在群里 @ 机器人，总是明确的请求。', en: 'Someone on the list who mentions the bot in a group always makes an explicit request.' },
+    rows(stored) {
+      const config = TuiTuiConfigSchema.parse(stored)
+      return config.groups.map(group => ({ id: group.groupId, label: group.name || group.groupId,
+        note: group.listen === 'all' ? { zh: '全部消息', en: 'All' } : { zh: '仅 @', en: '@ only' },
+        cells: { listedUnaddressed: group.listen === 'all', unlistedAddressed: true, unlistedUnaddressed: group.listen === 'all' } }))
+    },
   },
   channel: {
     allowed: (address, config) => !!address.groupId && config.groups.some(group => group.groupId === address.groupId),

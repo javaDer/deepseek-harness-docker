@@ -10,6 +10,7 @@ SUPERAGENT_IMAGE_VERSION ?= $(IMAGE_VERSION)-superagent.1
 # Built locally from the vendored dsh-superagent source in superagent/prototype/ (GitLab and TuiTui); never the upstream tag of the same name.
 SUPERAGENT_IMAGE_REPOSITORY ?= localhost/dsh-superagent
 JDK8_IMAGE ?= docker.io/library/maven:3.6.3-jdk-8
+JDK21_IMAGE ?= docker.io/library/maven:3.9.11-eclipse-temurin-21
 BROWSER_PLUGIN_VERSION ?= 0.1.6
 BWRAP_IMAGE_VERSION ?= $(IMAGE_VERSION)-bwrap.1
 UNGOOGLED_CHROMIUM_VERSION ?= 152.0.7977.82-1
@@ -106,7 +107,7 @@ market-pull:
 
 .PHONY: superagent-build superagent-smoke superagent-pull superagent-up superagent-down
 superagent-build:
-	docker build --file Dockerfile.superagent --build-arg BASE_IMAGE=$(IMAGE):$(MARKET_IMAGE_VERSION) --build-arg NODE_IMAGE=$(NODE_IMAGE) --build-arg JDK8_IMAGE=$(JDK8_IMAGE) --build-arg SUPERAGENT_IMAGE_VERSION=$(SUPERAGENT_IMAGE_VERSION) --build-arg IMAGE_REVISION=$$(git describe --always --dirty) --tag $(SUPERAGENT_IMAGE_REPOSITORY):$(SUPERAGENT_IMAGE_VERSION) .
+	docker build --file Dockerfile.superagent --build-arg BASE_IMAGE=$(IMAGE):$(MARKET_IMAGE_VERSION) --build-arg NODE_IMAGE=$(NODE_IMAGE) --build-arg JDK8_IMAGE=$(JDK8_IMAGE) --build-arg JDK21_IMAGE=$(JDK21_IMAGE) --build-arg SUPERAGENT_IMAGE_VERSION=$(SUPERAGENT_IMAGE_VERSION) --build-arg IMAGE_REVISION=$$(git describe --always --dirty) --tag $(SUPERAGENT_IMAGE_REPOSITORY):$(SUPERAGENT_IMAGE_VERSION) .
 
 superagent-smoke:
 	node scripts/superagent-smoke.cjs $(SUPERAGENT_IMAGE_REPOSITORY):$(SUPERAGENT_IMAGE_VERSION)
