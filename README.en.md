@@ -329,12 +329,12 @@ docker compose -p dsh-superagent -f compose.yaml -f compose.superagent.yaml logs
 GitLab and TuiTui come from the environment:
 
 - On every Web profile start the entrypoint first runs `node /opt/dsh-superagent/lib/gitlab-seed.js`, which writes the environment into the orchestrator database under the plugin's lock: `TUITUI_APPID` turns on TuiTui, `GITLAB_PROJECT_ID` or `GITLAB_API_BASE_URL` turns on GitLab, and the GitLab rules, skill, delivery text and admission cells are seeded once. An operator's edits in the panel are never overwritten, and nothing is written when nothing changed.
-- It also loads the GitLab / TuiTui plugins with `--patch superagent/sources.cordis.patch.yml`, each disabled while its variables are unset, and, when `MODEL_API_KEY` is set, the literal patch `scripts/superagent-model-patch.cjs` renders from `MODEL_*`, which makes TokenHub the default model.
+- It also loads the GitLab / TuiTui plugins with `--patch superagent/sources.cordis.patch.yml`, each disabled while its variables are unset.
 - Per-project variables the panel names, such as `secretEnv` and `writeTokenEnv`, go in `superagent.env`, which is never committed.
 - GitLab needs only `POST /webhooks/gitlab`: add `-f compose.gitlab-webhook.yaml` for an nginx that proxies exactly that path on `${GITLAB_WEBHOOK_BIND:-127.0.0.1}:${GITLAB_WEBHOOK_PORT:-3083}` and answers 404 to everything else, the panel and management API included.
 - Agents operate on wisgit through the `gitlab_cli` tool (host-side glab with per-project tokens); for interactive glab, run `glab auth login --hostname wisgit.qihoo.net` inside the container — its configuration persists in the instance volume under `GLAB_CONFIG_DIR`.
 
-1. Without `MODEL_API_KEY`, configure your own model in DSH settings; the image contains no API keys.
+1. Configure models (API key, base URL) in DSH settings only, never through environment variables; the image contains no API keys.
 2. The prototype still requires a GitHub account and repository as its deployment repository: with GitLab alone the orchestrator reports the repository unset and stays paused. Sign in inside the container when needed: `docker compose -p dsh-superagent -f compose.yaml -f compose.superagent.yaml exec deepseek-harness gh auth login --web --git-protocol https`.
 3. Under Superagent → Settings, review the Sources, allowed accounts, rules and execution directory. Start in observe mode, then unpause.
 

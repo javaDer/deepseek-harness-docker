@@ -76,7 +76,8 @@ export class Setup {
   private async resolve(settings: Settings): Promise<Deployment> {
     const { context, machine, lifetime } = this.host
     const probe = this.probe()
-    const deployment = await resolveDeployment(machine, settings.sources.github?.config, probe)
+    const hasAlternativeSource = Object.entries(settings.sources).some(([id, source]) => id !== 'github' && id !== 'feishu' && source.enabled)
+    const deployment = await resolveDeployment(machine, settings.sources.github?.config, probe, process.env.PATH ?? '', hasAlternativeSource)
     const feishu = await resolveFeishuBot(machine, settings.sources.feishu?.config, probe).catch((error: unknown) => {
       if (!(error instanceof SetupError)) throw error
       this.feishuProblem = error.problem

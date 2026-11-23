@@ -5,7 +5,6 @@
 !scripts/
 scripts/*
 !scripts/superagent-init.cjs
-!scripts/superagent-model-patch.cjs
 !scripts/deepseek-harness-superagent-entrypoint
 !superagent/
 superagent/*

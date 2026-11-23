@@ -328,12 +328,12 @@ docker compose -p dsh-superagent -f compose.yaml -f compose.superagent.yaml logs
 GitLab 与推推由环境变量驱动：
 
 - 每次以 Web profile 启动时，入口脚本先执行 `node /opt/dsh-superagent/lib/gitlab-seed.js`，在插件锁内把环境变量写入编排库：`TUITUI_APPID` 打开推推来源，`GITLAB_PROJECT_ID` 或 `GITLAB_API_BASE_URL` 打开 GitLab 来源，并一次性写入 GitLab 规则、Skill、交付文本和准入格。面板里已有的改动不会被覆盖；没有变化时不写库。
-- 同时以 `--patch superagent/sources.cordis.patch.yml` 加载 GitLab / 推推插件，未配置对应变量时插件保持禁用；设置 `MODEL_API_KEY` 时再加载 `scripts/superagent-model-patch.cjs` 按 `MODEL_*` 生成的字面量 patch，把 TokenHub 设为默认模型。
+- 同时以 `--patch superagent/sources.cordis.patch.yml` 加载 GitLab / 推推插件，未配置对应变量时插件保持禁用。
 - 面板中为单个 GitLab 项目指定的 `secretEnv` / `writeTokenEnv` 等变量写入 `superagent.env`（不入库、不提交）。
 - GitLab Webhook 只需暴露 `POST /webhooks/gitlab`：加上 `-f compose.gitlab-webhook.yaml`，由一个只代理该路径的 nginx 监听 `${GITLAB_WEBHOOK_BIND:-127.0.0.1}:${GITLAB_WEBHOOK_PORT:-3083}`，面板与管理 API 一律 404。
 - Agent 通过 `gitlab_cli` 工具操作 wisgit（宿主侧 glab，令牌按项目隔离）；需要交互式 glab 时在容器内 `glab auth login --hostname wisgit.qihoo.net`，配置保存在实例数据卷的 `GLAB_CONFIG_DIR` 中。
 
-1. 未设置 `MODEL_API_KEY` 时，在 DSH 设置中配置自己的模型；镜像不内置任何 API Key。
+1. 模型（API Key、Base URL）统一在 DSH 设置中配置，不经环境变量；镜像不内置任何 API Key。
 2. 当前原型仍要求一个 GitHub 账号和仓库作为部署仓库：只配 GitLab 时，编排器会提示未设置仓库并保持暂停。需要时在容器内登录：`docker compose -p dsh-superagent -f compose.yaml -f compose.superagent.yaml exec deepseek-harness gh auth login --web --git-protocol https`。
 3. 在 Superagent → 设置中核对来源、允许发起工作的账号、规则和执行目录，先用仅观察模式核对行为，再解除暂停。
 

@@ -160,8 +160,6 @@ plugin-check:
 	node --check plugins/dsh-alertmanager/integration/install-panel.cjs
 	node --check scripts/superagent-init.cjs
 	node --test scripts/superagent-init.test.cjs
-	node --check scripts/superagent-model-patch.cjs
-	node --test scripts/superagent-model-patch.test.cjs
 	node --check scripts/superagent-smoke.cjs
 	sh -n scripts/deepseek-harness-superagent-entrypoint
 	node --check scripts/dsh-web-relay.cjs

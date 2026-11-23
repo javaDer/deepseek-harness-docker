@@ -36,11 +36,6 @@ services:
       GITLAB_PROJECT_ID: ${GITLAB_PROJECT_ID:-}
       GITLAB_WEBHOOK_SECRET: ${GITLAB_WEBHOOK_SECRET:-}
       GITLAB_READ_TOKEN: ${GITLAB_READ_TOKEN:-}
-      # Optional TokenHub model: MODEL_API_KEY loads the patch scripts/superagent-model-patch.cjs renders as the default model.
-      MODEL_API_KEY: ${MODEL_API_KEY:-}
-      MODEL_BASE_URL: ${MODEL_BASE_URL:-}
-      MODEL_ID: ${MODEL_ID:-}
-      MODEL_CONTEXT_WINDOW: ${MODEL_CONTEXT_WINDOW:-}
     volumes:
       - dsh-superagent-home:/home/node/.dsh
       - ${DSH_SUPERAGENT_WORKSPACE:-dsh-superagent-workspace}:/workspace

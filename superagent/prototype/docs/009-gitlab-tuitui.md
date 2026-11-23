@@ -32,8 +32,8 @@ Set the TuiTui Source fields:
 
 - `appid`: the robot AppID.
 - `secretEnv`: the environment variable containing the robot Secret.
-- `sendBaseUrl`: normally `https://alarm.im.qihoo.net`; use the approved external address when required.
-- `websocketUrl`: normally `wss://alarm.im.qihoo.net/callback/ws`; use the approved external address when required.
+- `sendBaseUrl`: SDK API base, default `https://im.live.360.cn:8282/robot` (`@qihoo/tuitui-bot-sdk` `apiBaseUrl`).
+- `websocketUrl`: SDK WebSocket base, default `wss://im.live.360.cn:8282/robot` (`websocketBaseUrl`; the SDK appends `/callback/ws`).
 - `groups`: group IDs the robot is allowed to send to. The robot must already be in each group.
 
 The sender calls `POST /message/custom/send?appid=...&secret=...` and requires HTTP `200`, `errcode: 0`, and an empty `fails` list.

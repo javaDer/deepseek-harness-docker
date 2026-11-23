@@ -82,7 +82,6 @@ RUN DSH_HOME=/opt/deepseek-harness/superagent-template dsh web --dump-config >/d
 USER root
 COPY scripts/superagent-init.cjs /opt/deepseek-harness/superagent-init.cjs
 COPY superagent/sources.cordis.patch.yml /opt/deepseek-harness/superagent-sources.cordis.patch.yml
-COPY scripts/superagent-model-patch.cjs /opt/deepseek-harness/superagent-model-patch.cjs
 COPY scripts/deepseek-harness-superagent-entrypoint /usr/local/bin/deepseek-harness-superagent-entrypoint
 RUN chmod 0755 /usr/local/bin/deepseek-harness-superagent-entrypoint
 USER node

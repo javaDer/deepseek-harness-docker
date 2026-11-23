@@ -324,6 +324,7 @@ ENV DSH_HOME=/home/node/.dsh \
     CHROMIUM_FLAVOR=${CHROMIUM_FLAVOR} \
     HOME=/workspace \
     NPM_CONFIG_CACHE=/home/node/.dsh/npm-cache \
+    NPM_CONFIG_REGISTRY=https://registry.npmmirror.com \
     DISPLAY=:99 \
     XDG_RUNTIME_DIR=/tmp/runtime-node \
     CHROME_BIN=/usr/local/bin/chromium-docker \

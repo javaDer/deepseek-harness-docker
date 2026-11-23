@@ -18,3 +18,8 @@ builds the Super Agent image from this repository instead of an upstream tarball
 Do not edit this tree in place: `tests/docs.spec.ts` requires `docs/007-architecture.md`
 to list every `src/` and `tests/` file exactly. To refresh, re-copy the items above from
 the prototype checkout and update the commit recorded here.
+## Local divergences (not upstream)
+
+- GitHub deployment repository is optional when another work Source (GitLab/TuiTui) is enabled (`src/deployment.ts`, `src/app/setup.ts`).
+- TuiTui transport uses `@qihoo/tuitui-bot-sdk` 1.0.28 (pinned; also in `superagent/runtime/package.json`) instead of hand-written REST/WebSocket (`src/sources/tuitui.ts`).
+- Tool parameters are JSON round-tripped before registration (`src/app/sessions.ts`): zod 4.4.3 `toJSONSchema` adds a non-enumerable `~standard` key, which DSH rejects as "parameters must be lossless JSON before schema projection".

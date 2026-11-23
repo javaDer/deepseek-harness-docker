@@ -1,5 +1,6 @@
-/** TuiTui source: durable group delivery over REST and an optional inbound WebSocket connection. */
+/** TuiTui source: durable group delivery and the inbound event subscription, both through the official @qihoo/tuitui-bot-sdk. */
 import type { Context } from '@deepseek-ai/cordis'
+import { TuituiBotClient, type TuituiEventBody, type TuituiOutboundInteractiveMessage, type TuituiSubscribeOptions, type TuituiSubscription } from '@qihoo/tuitui-bot-sdk'
 import { isoTime, key, type ChannelRef, type OutboundMessage, type Trigger } from '../core/index.ts'
 import { z } from 'zod'
 import { health, sourceContext, type SourceContext } from './host.ts'
@@ -10,8 +11,8 @@ import { parseCommand, runCommand, type CommandContext } from './tuitui-commands
 export const inject = ['orchestrator']
 export const SOURCE = 'tuitui'
 const MAX_TEXT = 50_000
-const DEFAULT_SEND_BASE_URL = 'https://alarm.im.qihoo.net'
-const DEFAULT_WEBSOCKET_URL = 'wss://alarm.im.qihoo.net/callback/ws'
+const DEFAULT_SEND_BASE_URL = 'https://im.live.360.cn:8282/robot'
+const DEFAULT_WEBSOCKET_URL = 'wss://im.live.360.cn:8282/robot'
 const GroupSchema = z.object({ groupId: z.string().trim().min(1), name: z.string().trim().max(80).optional() }).strict()
 const TuiTuiConfigSchema = z.object({
   appid: z.string().trim().default(''),
@@ -37,7 +38,6 @@ export interface TuiTuiSocket {
   send(data: string): void
   close(): void
 }
-export type TuiTuiSocketFactory = (url: string) => TuiTuiSocket
 
 const secretOf = (config: TuiTuiConfig): string => process.env[config.secretEnv] ?? ''
 /** Removes the robot Secret, and any `secret=` or `auth=` query value, from text bound for health reports or logs. */
@@ -46,38 +46,38 @@ export const redactSecret = (config: TuiTuiConfig, text: string): string => {
   const plain = secret ? text.split(secret).join('[redacted]') : text
   return plain.replace(/([?&](?:secret|auth)=)[^&\s"']+/gi, '$1[redacted]')
 }
-const sendUrl = (config: TuiTuiConfig): string => {
-  const base = config.sendBaseUrl.replace(/\/$/, '')
-  const endpoint = base.endsWith('/message/custom/send') ? base : `${base}/message/custom/send`
-  const url = new URL(endpoint)
-  url.searchParams.set('appid', config.appid)
-  url.searchParams.set('secret', secretOf(config))
-  return url.toString()
+/** The SDK operations this Source uses; tests inject a fake. */
+export type TuiTuiClient = Pick<TuituiBotClient, 'im'> & {
+  event: { subscribe(options: TuituiSubscribeOptions): Pick<TuituiSubscription, 'unsubscribe'> }
+  agent: { contextFromMessage(event: TuituiEventBody): unknown; readonly report: TuiTuiAgentReporter }
 }
-const websocketUrl = (config: TuiTuiConfig): string => {
-  const url = new URL(config.websocketUrl)
-  url.searchParams.set('auth', `${config.appid}.${secretOf(config)}`)
-  return url.toString()
+export type TuiTuiClientFactory = (config: TuiTuiConfig) => TuiTuiClient
+// The part of client.agent.report the Source calls; matches the official SDK's TuituiAgentReporter shape.
+export interface TuiTuiAgentReporter {
+  message_received(context: unknown): void
+  llm_input(context: unknown, data: { model: string; prompt: string }): void
+  llm_output(context: unknown, data: { assistantTexts?: readonly string[]; thinking?: string; usage?: { input?: number; output?: number; cacheRead?: number; total?: number } }): void
+  before_tool_call(context: unknown, data: { toolCallId: string; toolName: string; params?: unknown }): void
+  after_tool_call(context: unknown, data: { toolCallId: string; toolName: string; result?: unknown }): void
+  agent_end(context: unknown): void
 }
+// The SDK appends `/message/custom/send` and `/callback/ws` itself; settings saved with the full paths still work.
+const defaultClient: TuiTuiClientFactory = config => new TuituiBotClient(config.appid, secretOf(config), {
+  apiBaseUrl: config.sendBaseUrl.replace(/\/?(message\/custom\/send)?\/?$/, ''),
+  websocketBaseUrl: config.websocketUrl.replace(/\/?(callback\/ws)?\/?$/, ''),
+})
 
 /** A send failed at HTTP, business, or partial-target level and should be retried by the Outbox. */
 export class TuiTuiSendError extends Error {
   constructor(message: string, readonly code?: number) { super(message) }
 }
 
-export async function sendTuiTui(config: TuiTuiConfig, message: OutboundMessage, fetcher: typeof fetch = fetch): Promise<'sent'> {
-  const groupId = message.channel.address.groupId
+export async function sendTuiTui(config: TuiTuiConfig, message: OutboundMessage, client: TuiTuiClientFactory = defaultClient): Promise<'sent'> {
+  const { groupId, senderId, messageId } = message.channel.address
   if (!groupId) throw new Error('Missing TuiTui group ID')
-  const response = await fetcher(sendUrl(config), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ togroups: [groupId], ...(message.channel.address.senderId ? { at: [message.channel.address.senderId] } : {}), msgtype: 'text', text: { content: message.text.slice(0, MAX_TEXT), ...(message.channel.address.messageId ? { reference_msgid: message.channel.address.messageId } : {}) } }),
-  })
-  const body = await response.json().catch(() => undefined) as unknown
-  const result = z.looseObject({ errcode: z.number().optional(), errmsg: z.string().optional(), fails: z.array(z.unknown()).optional() }).safeParse(body)
-  if (!response.ok) throw new TuiTuiSendError(`TuiTui HTTP ${response.status}`)
-  if (!result.success || result.data.errcode !== 0) throw new TuiTuiSendError(result.success ? result.data.errmsg ?? 'TuiTui rejected the message' : 'Invalid TuiTui response', result.success ? result.data.errcode : undefined)
-  if ((result.data.fails?.length ?? 0) > 0) throw new TuiTuiSendError('TuiTui partially failed to deliver the message')
+  // The SDK rejects HTTP and non-zero errcode responses itself; a partial `fails` list is still a success to it.
+  const response = await client(config).im.sendText({ to: { groupId }, text: message.text.slice(0, MAX_TEXT), at: senderId ? [senderId] : [], ...messageId ? { referenceMessageId: messageId } : {} })
+  if (Array.isArray(response.fails) && response.fails.length > 0) throw new TuiTuiSendError('TuiTui partially failed to deliver the message')
   return 'sent'
 }
 
@@ -159,6 +159,46 @@ const ignoredReason = (event: Record<string, unknown>, groupIds: readonly string
   return 'unsupported_event'
 }
 
+/** The `interactive_action` callback from a sent card: which button, which group, and who clicked. */
+const interactiveClick = (body: Record<string, unknown>): { name?: string; value?: unknown; groupId?: string; messageId?: string; senderId?: string } | undefined => {
+  if (body.event !== 'interactive_action') return undefined
+  const data = parseObject(body.data)
+  const user = parseObject(data.user ?? data.sender ?? body.user ?? body.sender)
+  return {
+    name: typeof data.action_name === 'string' ? data.action_name : Array.isArray(data.actions) && data.actions.length && typeof data.actions[0] === 'object' && typeof (data.actions[0] as Record<string, unknown>).name === 'string' ? (data.actions[0] as Record<string, string>).name : undefined,
+    value: data.action_value ?? data.value,
+    groupId: typeof data.group_id === 'string' ? data.group_id : typeof body.group_id === 'string' ? body.group_id : undefined,
+    messageId: typeof data.msgid === 'string' ? data.msgid : undefined,
+    senderId: typeof user.account === 'string' ? user.account : typeof user.name === 'string' ? user.name : undefined,
+  }
+}
+/** A text reply contains `/approve <id>` or `/reject <id>`; interactive buttons encode the same command. */
+const commandFromClick = (click: { name?: string; value?: unknown }): { name: string; arg: string } | undefined => {
+  if (typeof click.value === 'string' && click.value.startsWith('/')) return parseCommand(click.value)
+  if (click.name && ['approve', 'reject', 'stop', 'retry'].includes(click.name)) return { name: click.name, arg: typeof click.value === 'string' ? click.value : '' }
+  return undefined
+}
+/** The card sent when a ticket waits for a TuiTui approval: buttons that run the same commands as the text replies. */
+export const approvalCard = (ticketId: string, sha: string, expiresAt: string): TuituiOutboundInteractiveMessage => ({
+  head: { text: '人工审批', bgcolor: '#3873FA' },
+  body: { title: `工单 ${ticketId} 等待审批`, content: `提交 ${sha.slice(0, 12)} 的变更需要人工确认，${expiresAt} 前有效。` },
+  footer: [{ text: 'DSH Super Agent', color: '#999999' }],
+  action: [
+    { text: '批准', name: 'approve', value: `/approve ${ticketId}`, color: '#FFFFFF', bgcolor: '#3873FA' },
+    { text: '拒绝', name: 'reject', value: `/reject ${ticketId}`, color: '#FFFFFF', bgcolor: '#FA5151' },
+  ],
+})
+/** The card after a click: no buttons left, only the final state, so it cannot be clicked twice. */
+export const settledCard = (title: string, content: string): TuituiOutboundInteractiveMessage =>
+  ({ head: { text: title, bgcolor: '#3873FA' }, body: { content } })
+
+/** Sends one interactive card to a group through the SDK. */
+export async function sendInteractive(config: TuiTuiConfig, groupId: string, interactive: TuituiOutboundInteractiveMessage,
+  client: TuiTuiClientFactory = defaultClient): Promise<string | undefined> {
+  const response = await client(config).im.sendInteractive({ to: { groupId }, interactive })
+  return typeof response.msgid === 'string' ? response.msgid : undefined
+}
+
 export const tuituiChannel = (groupId: string, messageId: string): ChannelRef =>
   ({ source: SOURCE, thread: `tuitui:${groupId}:${messageId}`, address: { groupId, messageId } })
 export const tuituiThreadId = (groupId: string, messageId: string, rootId?: string): string =>
@@ -200,16 +240,26 @@ export async function receiveTuiTuiEvent(ctx: Pick<SourceContext, 'state' | 'ato
   const mentioned = bodyResult.success && body.event === 'group_chat' ? tuituiTrigger(event, groupIds) : undefined
   const command = mentioned && ctx.tickets && ctx.notify && ctx.config && ctx.triggers ? parseCommand(mentioned.text) : undefined
   const trigger = command ? undefined : mentioned
+  // A click on an interactive card carries the same `/approve <id>` command as a text reply.
+  const click = ctx.tickets && ctx.notify && ctx.config && ctx.triggers ? interactiveClick(body) : undefined
+  const clickCommand = click ? commandFromClick(click) : undefined
   const fresh = ctx.atomic(() => {
     if (ctx.state.get(receiptKey)) return false
-    const status = body.event === 'keepalive' ? 'keepalive' : command ? 'command' : trigger ? 'received' : 'ignored'
+    const status = body.event === 'keepalive' ? 'keepalive' : command || clickCommand ? 'command' : trigger ? 'received' : 'ignored'
     ctx.state.set(receiptKey, { eventId, groupId: groupIdOf(event), messageId: eventMessageIdOf(event), senderId: senderIdOf(event), status,
-      ...command ? { command: command.name } : {},
-      ...body.event === 'keepalive' || trigger || command ? {} : { reason: bodyResult.success ? ignoredReason(event, groupIds) : 'invalid_or_unsupported_body' }, at: new Date().toISOString() })
+      ...command || clickCommand ? { command: (command ?? clickCommand)!.name } : {},
+      ...body.event === 'keepalive' || trigger || command || clickCommand ? {} : { reason: bodyResult.success ? ignoredReason(event, groupIds) : 'invalid_or_unsupported_body' }, at: new Date().toISOString() })
     if (trigger) stash(ctx, trigger)
     if (command && mentioned) {
       const text = runCommand(ctx as CommandContext, mentioned.actor.id, command)
       ctx.notify!({ id: key('tuitui-command', eventId), channel: mentioned.channel!, kind: 'notice', text })
+    }
+    if (click && clickCommand) {
+      const sender = click.senderId ?? 'unknown'
+      const text = runCommand(ctx as CommandContext, sender, clickCommand)
+      ctx.notify!({ id: key('tuitui-command', eventId), channel: tuituiChannel(click.groupId ?? '', click.messageId ?? eventId), kind: 'notice', text })
+      // Best practice: update the clicked card in place, removing the buttons so it cannot be clicked twice.
+      if (click.groupId && click.messageId) ctx.state.set(`tuitui-settle:${eventId}`, { groupId: click.groupId, messageId: click.messageId, command: clickCommand.name, sender })
     }
     return true
   })
@@ -227,55 +277,87 @@ const wait = (ms: number, signal: AbortSignal): Promise<void> => new Promise((re
   const abort = () => { clearTimeout(timer); reject(signal.reason) }
   signal.addEventListener('abort', abort, { once: true })
 })
-const defaultSocket: TuiTuiSocketFactory = url => new WebSocket(url) as unknown as TuiTuiSocket
+const noAck = { send: () => {} }
 
-export async function runTuiTui(ctx: SourceContext, signal: AbortSignal, factory: TuiTuiSocketFactory = defaultSocket): Promise<void> {
-  let backoff = 1_000
-  while (!signal.aborted) {
-    const config = ctx.config<TuiTuiConfig>(SOURCE)
-    if (!config) {
-      ctx.report('websocket', health('paused', 'sourceOff'))
+/** Reports the Source's own steps through client.agent, per the official SDK sample. The Source runs no model itself: a mention fans
+ * out to the ticket Engine, so one tool call per received message stands in for the work it queued. */
+const reportAgentSteps = (bot: TuiTuiClient, ctx: SourceContext, body: TuituiEventBody, eventId: string): void => {
+  if (body.event !== 'group_chat' && body.event !== 'single_chat') return
+  try {
+    const trigger = ctx.triggers.get(tuituiTriggerId(eventMessageIdOf({ ...body, data: body.data })))
+    const agentContext = bot.agent.contextFromMessage(body)
+    bot.agent.report.message_received(agentContext)
+    const toolName = trigger ? 'tuitui:ticket' : 'tuitui:engine'
+    bot.agent.report.before_tool_call(agentContext, { toolCallId: eventId, toolName, params: { text: messageTextOf({ ...body, data: body.data }) } })
+    bot.agent.report.after_tool_call(agentContext, { toolCallId: eventId, toolName, result: trigger ? `Trigger ${trigger.id} queued` : 'No trigger queued' })
+    bot.agent.report.agent_end(agentContext)
+  } catch {
+    // Reporting is best-effort; a failure never disturbs the Source.
+  }
+}
+
+/** Sends an approval card to the ticket's TuiTui group when delivery is blocked on a human approval. */
+export function approvalCardPush(config: TuiTuiConfig, ctx: SourceContext, client: TuiTuiClientFactory = defaultClient): void {
+  for (const ticket of ctx.tickets.open()) {
+    const approval = ctx.state.get<{ status: string; sha: string; expiresAt: string }>(`gitlab-approval:${ticket.id}`)
+    if (!approval || approval.status !== 'pending') continue
+    if (ctx.state.get(`tuitui-approval-card:${ticket.id}:${approval.sha}`)) continue
+    // The group the ticket's origin Trigger came from is the group to ask for the approval.
+    const trigger = ctx.triggers.get(ticket.origin.triggerId)
+    const groupId = typeof trigger?.channel?.address.groupId === 'string' ? trigger.channel.address.groupId : ''
+    if (!groupId || !config.groups.some(group => group.groupId === groupId)) continue
+    ctx.state.set(`tuitui-approval-card:${ticket.id}:${approval.sha}`, new Date().toISOString())
+    void sendInteractive(config, groupId, approvalCard(ticket.id, approval.sha, approval.expiresAt), client)
+      .catch(error => ctx.report('websocket', { state: 'error', detail: redactSecret(config, String(error)), at: new Date().toISOString() }))
+  }
+}
+
+/**
+ * Keeps one SDK subscription open while the Source is on. The SDK acknowledges, deduplicates, heartbeats, and reconnects; a change
+ * of appid, Secret, or WebSocket address re-subscribes. The SDK ACKs before onEvent, so the receipt below only deduplicates.
+ */
+export async function runTuiTui(ctx: SourceContext, signal: AbortSignal, client: TuiTuiClientFactory = defaultClient): Promise<void> {
+  let subscription: Pick<TuituiSubscription, 'unsubscribe'> | undefined, identity = ''
+  try {
+    while (!signal.aborted) {
+      const config = ctx.config<TuiTuiConfig>(SOURCE)
+      const next = config && config.appid && secretOf(config) ? `${config.appid}\0${secretOf(config)}\0${config.websocketUrl}` : ''
+      if (next !== identity) {
+        subscription?.unsubscribe(); subscription = undefined; identity = next
+        if (!config) ctx.report('websocket', health('paused', 'sourceOff'))
+        else if (!next) ctx.report('websocket', { state: 'error', detail: `Missing appid or ${config.secretEnv}`, at: new Date().toISOString() })
+        else {
+          ctx.report('websocket', { state: 'starting', detail: 'Connecting to TuiTui', at: new Date().toISOString() })
+          const bot = client(config)
+          subscription = bot.event.subscribe({
+            onConnected: () => ctx.report('websocket', { state: 'ready', detail: 'TuiTui WebSocket connected', at: new Date().toISOString() }),
+            onError: error => ctx.report('websocket', { state: 'error', detail: redactSecret(config, String(error)), at: new Date().toISOString() }),
+            // Judge each event by the configuration saved now, so a group added in the panel is heard without reconnecting.
+            onEvent: async body => {
+              const current = ctx.config<TuiTuiConfig>(SOURCE)
+              if (!current) return
+              const data = parseObject((body as Record<string, unknown>).data)
+              const eventId = typeof data.msgid === 'string' && data.msgid ? `msg:${data.msgid}` : key('tuitui-event', JSON.stringify(body))
+              // Report the Agent's own steps (the ticket's lifecycle) to the TuiTui client, per the official SDK sample.
+              reportAgentSteps(bot, ctx, body, eventId)
+              await receiveTuiTuiEvent(ctx, noAck, JSON.stringify({ event_id: eventId, header: {}, body }), current)
+                .catch(error => ctx.report('websocket', { state: 'error', detail: redactSecret(current, String(error)), at: new Date().toISOString() }))
+              // A card click settled by receiveTuiTuiEvent updates the card in place once its command ran.
+              const settle = ctx.state.get<{ groupId: string; messageId: string; command: string; sender: string }>(`tuitui-settle:${eventId}`)
+              if (settle) {
+                ctx.state.set(`tuitui-settle:${eventId}`, undefined)
+                void bot.im.modifyInteractive({ to: { groupId: settle.groupId }, messageId: settle.messageId,
+                  interactive: settledCard('审批已处理', `/${settle.command} 由 ${settle.sender} 执行完成。`) })
+                  .catch(() => {})
+              }
+            },
+          })
+        }
+      }
       await wait(5_000, signal).catch(() => {})
-      continue
     }
-    if (!config.appid || !secretOf(config)) {
-      ctx.report('websocket', { state: 'error', detail: `Missing appid or ${config.secretEnv}`, at: new Date().toISOString() })
-      await wait(30_000, signal).catch(() => {})
-      continue
-    }
-    let socket: TuiTuiSocket | undefined
-    try {
-      ctx.report('websocket', { state: 'starting', detail: 'Connecting to TuiTui', at: new Date().toISOString() })
-      socket = factory(websocketUrl(config))
-      await new Promise<void>((resolve, reject) => {
-        const stop = () => { socket?.close(); reject(signal.reason) }
-        signal.addEventListener('abort', stop, { once: true })
-        socket!.addEventListener('open', () => resolve())
-        socket!.addEventListener('error', () => reject(new Error('TuiTui WebSocket error during connect')))
-        socket!.addEventListener('close', () => reject(new Error('TuiTui WebSocket closed during connect')))
-      })
-      backoff = 1_000
-      ctx.report('websocket', { state: 'ready', detail: 'TuiTui WebSocket connected', at: new Date().toISOString() })
-      socket.addEventListener('message', event => {
-        // The connection outlives the settings: judge each message by the configuration saved now, or a group added in the
-        // panel stays unheard until the next reconnect. A Source switched off meanwhile ignores the frame and leaves it unacknowledged.
-        const current = ctx.config<TuiTuiConfig>(SOURCE)
-        if (!current) return
-        void receiveTuiTuiEvent(ctx, socket!, event.data, current).catch(error => ctx.report('websocket', { state: 'error', detail: redactSecret(current, String(error)), at: new Date().toISOString() }))
-      })
-      await new Promise<void>(resolve => {
-        const stop = () => { socket?.close(); resolve() }
-        signal.addEventListener('abort', stop, { once: true })
-        socket!.addEventListener('close', () => resolve())
-        socket!.addEventListener('error', () => resolve())
-      })
-    } catch (error) {
-      if (!signal.aborted) ctx.report('websocket', { state: 'error', detail: redactSecret(config, String(error)), at: new Date().toISOString() })
-    } finally {
-      socket?.close()
-    }
-    if (!signal.aborted) await wait(backoff, signal).catch(() => {})
-    backoff = Math.min(backoff * 2, 60_000)
+  } finally {
+    subscription?.unsubscribe()
   }
 }
 

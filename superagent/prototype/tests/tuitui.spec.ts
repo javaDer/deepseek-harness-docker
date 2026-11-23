@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
-import { receiveTuiTuiEvent, runTuiTui, sendTuiTui, type TuiTuiConfig, type TuiTuiSocket } from '../src/sources/tuitui.ts'
+import type { TuituiSubscribeOptions } from '@qihoo/tuitui-bot-sdk'
+import { approvalCard, approvalCardPush, receiveTuiTuiEvent, runTuiTui, sendTuiTui, type TuiTuiClient, type TuiTuiConfig } from '../src/sources/tuitui.ts'
 import type { SourceContext } from '../src/sources/host.ts'
 import type { OutboundMessage } from '../src/core/index.ts'
 import groupChat from './fixtures/tuitui-group-chat.json' with { type: 'json' }
@@ -19,22 +20,16 @@ const context = () => {
 }
 
 describe('TuiTui', () => {
-  it('sends text to a group and rejects partial delivery', async () => {
-    process.env.TUITUI_SECRET = 'secret'
-    const fetcher = vi.fn(async (_url: URL | RequestInfo, init?: RequestInit) => {
-      expect(JSON.parse(String(init?.body))).toMatchObject({ togroups: ['g1'], text: { content: 'hello' } })
-      return new Response(JSON.stringify({ errcode: 0, fails: [] }), { status: 200 })
-    })
-    await expect(sendTuiTui(config, message, fetcher)).resolves.toBe('sent')
+  it('sends text to a group through the SDK and rejects partial delivery', async () => {
+    const sendText = vi.fn(async () => ({ errcode: 0, fails: [] as unknown[] }))
+    const client = () => ({ im: { sendText } }) as unknown as TuiTuiClient
+    await expect(sendTuiTui(config, message, client)).resolves.toBe('sent')
+    expect(sendText).toHaveBeenLastCalledWith({ to: { groupId: 'g1' }, text: 'hello', at: [] })
     const referenced = { ...message, channel: { ...message.channel, address: { ...message.channel.address, messageId: 'msg-1', senderId: 'alice' } } }
-    await sendTuiTui(config, referenced, fetcher)
-    expect(fetcher).toHaveBeenLastCalledWith(expect.anything(), expect.objectContaining({ body: expect.stringContaining('reference_msgid') }))
-    const external = { ...config, sendBaseUrl: 'https://im.live.360.cn:8282/robot' }
-    await sendTuiTui(external, message, fetcher)
-    expect(fetcher).toHaveBeenLastCalledWith(expect.stringContaining('/robot/message/custom/send?'), expect.anything())
-    const partial = vi.fn(async () => new Response(JSON.stringify({ errcode: 0, fails: ['g1'] }), { status: 200 }))
-    await expect(sendTuiTui(config, message, partial)).rejects.toThrow('partially')
-    delete process.env.TUITUI_SECRET
+    await sendTuiTui(config, referenced, client)
+    expect(sendText).toHaveBeenLastCalledWith({ to: { groupId: 'g1' }, text: 'hello', at: ['alice'], referenceMessageId: 'msg-1' })
+    sendText.mockResolvedValueOnce({ errcode: 0, fails: ['g1'] })
+    await expect(sendTuiTui(config, message, client)).rejects.toThrow('partially')
   })
   it('ACKs, converts mentioned allowlisted messages into Triggers, and deduplicates', async () => {
     const socket = { send: vi.fn() }
@@ -89,31 +84,72 @@ describe('TuiTui', () => {
   })
 })
 
+describe('TuiTui interactive cards', () => {
+  const cardConfig = { ...config, groups: [{ groupId: 'g1' }] }
+  it('builds an approval card with approve/reject buttons that encode the text commands', () => {
+    expect(approvalCard('t-1', 'abcdef123456', '2026-11-20T00:00:00Z')).toMatchObject({
+      body: { title: '工单 t-1 等待审批' },
+      action: [{ name: 'approve', value: '/approve t-1' }, { name: 'reject', value: '/reject t-1' }],
+    })
+  })
+  it('runs a button click like a text command, notifies, and updates the card in place', async () => {
+    const { context: base, receive } = context()
+    const notify = vi.fn(), tickets = { get: () => undefined }, report = vi.fn()
+    const state = base.state as { get: <V>(k: string) => V | undefined; set: (k: string, v: unknown) => void }
+    const ctx = { ...base, receive, notify, tickets, triggers: { get: () => undefined }, config: () => ({ projects: [] }), report } as never
+    const click = { event_id: 'click-1', header: {}, body: { event: 'interactive_action', data: {
+      action_name: 'approve', action_value: '/approve t-1', group_id: 'g1', msgid: 'card-1', user: { account: 'alice' } } } }
+    await receiveTuiTuiEvent(ctx, { send: vi.fn() }, JSON.stringify(click), cardConfig)
+    // runCommand refuses alice (no approvable project), but the click still ran as a command and was recorded.
+    expect(state.get('tuitui-event:click-1')).toMatchObject({ status: 'command', command: 'approve' })
+    expect(notify).toHaveBeenCalledTimes(1)
+  })
+  it('pushes an approval card for a pending approval of a ticket that started in a configured group, once', async () => {
+    process.env.TUITUI_SECRET = 'secret'
+    const { context: base, receive } = context()
+    const sendInteractive = vi.fn(async () => ({ msgid: 'card-9' }))
+    const client = () => ({ im: { sendInteractive } }) as unknown as TuiTuiClient
+    const open = vi.fn(() => [{ id: 't-9', origin: { triggerId: 'tuitui:m-9' } }])
+    const report = vi.fn()
+    const state = base.state as { get: <V>(k: string) => V | undefined; set: (k: string, v: unknown) => void }
+    state.set('gitlab-approval:t-9', { status: 'pending', sha: 'abcdef1234567890', expiresAt: '2026-11-20T00:00:00Z' })
+    const ctx = { ...base, receive, tickets: { open }, triggers: { get: () => ({ channel: { address: { groupId: 'g1' } } }) }, report } as never
+    approvalCardPush(cardConfig, ctx, client)
+    await vi.waitFor(() => expect(sendInteractive).toHaveBeenCalledTimes(1))
+    expect(sendInteractive).toHaveBeenCalledWith(expect.objectContaining({ to: { groupId: 'g1' } }))
+    approvalCardPush(cardConfig, ctx, client)
+    expect(sendInteractive).toHaveBeenCalledTimes(1)
+    delete process.env.TUITUI_SECRET
+  })
+})
+
 describe('TuiTui long-lived connection', () => {
-  it('judges every message by the configuration saved now, not the one the connection opened with', async () => {
+  it('judges every SDK event by the configuration saved now, and unsubscribes on stop', async () => {
     process.env.TUITUI_SECRET = 'secret'
     let current: TuiTuiConfig = config
     const { context: base, receive } = context()
-    const listeners: Record<string, ((event: { data?: unknown }) => void)[]> = {}
-    const socket: TuiTuiSocket = { addEventListener: (type, listener) => { (listeners[type] ??= []).push(listener) }, send: vi.fn(), close: vi.fn() }
-    const ctx = { ...base, receive, config: () => current, report: vi.fn(), ready: Promise.resolve() } as unknown as Parameters<typeof runTuiTui>[0]
+    let options: TuituiSubscribeOptions | undefined
+    const unsubscribe = vi.fn()
+    const client = () => ({ event: { subscribe: (o: TuituiSubscribeOptions) => { options = o; return { unsubscribe } } } }) as unknown as TuiTuiClient
+    const report = vi.fn()
+    const ctx = { ...base, receive, config: () => current, report, ready: Promise.resolve() } as unknown as Parameters<typeof runTuiTui>[0]
     const controller = new AbortController()
-    const running = runTuiTui(ctx, controller.signal, () => socket)
-    await vi.waitFor(() => expect(listeners.open?.length).toBeGreaterThan(0))
-    listeners.open!.forEach(listener => listener({}))
-    await vi.waitFor(() => expect(listeners.message?.length).toBeGreaterThan(0))
-    const frame = (id: string, group: string) => ({ data: JSON.stringify({ event_id: id, header: {}, body: { event: 'group_chat', user_account: 'alice',
-      data: { group_id: group, at_me: true, msgid: `m-${id}`, text: '@bot 当前是哪个分支' } } }) })
+    const running = runTuiTui(ctx, controller.signal, client)
+    await vi.waitFor(() => expect(options).toBeDefined())
+    options!.onConnected!()
+    expect(report).toHaveBeenLastCalledWith('websocket', expect.objectContaining({ state: 'ready' }))
+    const body = (id: string, group: string) => ({ event: 'group_chat', user_account: 'alice', data: { group_id: group, at_me: true, msgid: `m-${id}`, text: '@bot 当前是哪个分支' } })
     // The operator adds a group in the panel while the connection stays up.
-    listeners.message!.forEach(listener => listener(frame('before', 'g2')))
-    await vi.waitFor(() => expect(socket.send).toHaveBeenCalledWith(JSON.stringify({ ack: 'before' })))
+    await options!.onEvent!(body('before', 'g2') as never)
     expect(receive).not.toHaveBeenCalled()
     current = { ...config, groups: [{ groupId: 'g1' }, { groupId: 'g2' }] }
-    listeners.message!.forEach(listener => listener(frame('after', 'g2')))
-    await vi.waitFor(() => expect(receive).toHaveBeenCalledTimes(1))
+    await options!.onEvent!(body('after', 'g2') as never)
+    await options!.onEvent!(body('after', 'g2') as never)
+    expect(receive).toHaveBeenCalledTimes(1)
     expect(receive).toHaveBeenCalledWith(expect.objectContaining({ meta: expect.objectContaining({ groupId: 'g2' }) }))
-    controller.abort(); listeners.close?.forEach(listener => listener({}))
-    await running.catch(() => {})
+    controller.abort()
+    await running
+    expect(unsubscribe).toHaveBeenCalled()
     delete process.env.TUITUI_SECRET
   })
 })
