@@ -13,7 +13,9 @@ concurrency:
 
 env:
   GHCR_IMAGE: ghcr.io/javader/deepseek-harness
-  SUPERAGENT_IMAGE_VERSION: 0.2.2-rc.3-r1-superagent.watchall.1
+  # Kept at the literal `make version-check` requires; the release tag is separate so a new build cannot reuse an existing tag.
+  SUPERAGENT_IMAGE_VERSION: 0.2.2-rc.3-r1-superagent.1
+  RELEASE_SUPERAGENT_IMAGE_VERSION: 0.2.2-rc.3-r1-superagent.watchall.1
 
 jobs:
   platform:
@@ -43,7 +45,7 @@ jobs:
       - name: Refuse immutable tag overwrite
         run: |
           for registry in "${GHCR_IMAGE}"; do
-            for tag in "${SUPERAGENT_IMAGE_VERSION}" "${SUPERAGENT_IMAGE_VERSION}-${{ matrix.arch }}"; do
+            for tag in "${RELEASE_SUPERAGENT_IMAGE_VERSION}" "${RELEASE_SUPERAGENT_IMAGE_VERSION}-${{ matrix.arch }}"; do
               if docker buildx imagetools inspect "${registry}:${tag}" >/dev/null 2>&1; then
                 echo "refusing to overwrite ${registry}:${tag}" >&2
                 exit 1
@@ -60,7 +62,7 @@ jobs:
           cache-from: type=gha,scope=superagent-${{ matrix.arch }}
           cache-to: type=gha,mode=max,scope=superagent-${{ matrix.arch }}
           build-args: |
-            SUPERAGENT_IMAGE_VERSION=${{ env.SUPERAGENT_IMAGE_VERSION }}
+            SUPERAGENT_IMAGE_VERSION=${{ env.RELEASE_SUPERAGENT_IMAGE_VERSION }}
             IMAGE_REVISION=${{ github.sha }}
       - name: Verify the inherited runtime
         run: ./scripts/smoke.sh localhost/deepseek-harness:superagent-${{ matrix.arch }} 0.2.2-rc.3 10.15.1 1.66.9
@@ -69,7 +71,7 @@ jobs:
       - name: Push only tested platform images
         run: |
           for registry in "${GHCR_IMAGE}"; do
-            ref="${registry}:${SUPERAGENT_IMAGE_VERSION}-${{ matrix.arch }}"
+            ref="${registry}:${RELEASE_SUPERAGENT_IMAGE_VERSION}-${{ matrix.arch }}"
             docker tag localhost/deepseek-harness:superagent-${{ matrix.arch }} "${ref}"
             docker push "${ref}"
           done
@@ -88,19 +90,19 @@ jobs:
       - name: Merge tested platforms without overwriting a release
         run: |
           for registry in "${GHCR_IMAGE}"; do
-            ref="${registry}:${SUPERAGENT_IMAGE_VERSION}"
+            ref="${registry}:${RELEASE_SUPERAGENT_IMAGE_VERSION}"
             if docker buildx imagetools inspect "${ref}" >/dev/null 2>&1; then
               echo "refusing to overwrite ${ref}" >&2
               exit 1
             fi
             docker buildx imagetools create --tag "${ref}" \
-              "${registry}:${SUPERAGENT_IMAGE_VERSION}-amd64" \
-              "${registry}:${SUPERAGENT_IMAGE_VERSION}-arm64"
+              "${registry}:${RELEASE_SUPERAGENT_IMAGE_VERSION}-amd64" \
+              "${registry}:${RELEASE_SUPERAGENT_IMAGE_VERSION}-arm64"
           done
       - name: Verify registry parity
         run: |
           for registry in "${GHCR_IMAGE}"; do
-            docker buildx imagetools inspect --raw "${registry}:${SUPERAGENT_IMAGE_VERSION}" \
+            docker buildx imagetools inspect --raw "${registry}:${RELEASE_SUPERAGENT_IMAGE_VERSION}" \
               | jq -r '.manifests[] | [.platform.os,.platform.architecture,.digest] | @tsv' | sort \
               > "/tmp/$(echo "${registry}" | tr / _).tsv"
           done

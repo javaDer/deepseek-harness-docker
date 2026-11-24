@@ -4,8 +4,8 @@
  * token never enters a worker environment, and every write passes `guardWrite`.
  */
 import { execFile } from 'node:child_process'
-import { realpathSync } from 'node:fs'
-import { relative, isAbsolute } from 'node:path'
+import { mkdirSync, realpathSync } from 'node:fs'
+import { join, relative, isAbsolute } from 'node:path'
 import { liveTicket, type Ticket, type Trigger } from '../core/index.ts'
 import type { SourceContext } from '../sources/host.ts'
 import { GitlabApi, projectOf, type GitlabConfig, type GitlabProject } from '../sources/gitlab.ts'
@@ -112,7 +112,7 @@ export function runCommand(argv: readonly string[], cwd: string, env: Record<str
     })
   })
 }
-const toolEnv = (host: GitlabDeliveryHost, toolchain: string): Record<string, string> | string => {
+export const toolEnv = (host: GitlabDeliveryHost, toolchain: string): Record<string, string> | string => {
   const hostEnv = host.hostEnv ?? process.env
   const env: Record<string, string> = { PATH: hostEnv.PATH ?? '/usr/bin:/bin', HOME: hostEnv.HOME ?? '/tmp', LANG: 'C', LC_ALL: 'C', TMPDIR: hostEnv.TMPDIR ?? '/tmp',
     GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null', GIT_TERMINAL_PROMPT: '0' }
@@ -121,6 +121,13 @@ const toolEnv = (host: GitlabDeliveryHost, toolchain: string): Record<string, st
     if (!value) return `toolchain ${toolchain} needs ${from} on the host`
     env[name] = value
     env.PATH = `${value}/bin:${env.PATH}`
+  }
+  if (toolchain.endsWith('-maven')) {
+    // The JVM takes user.home from passwd, not HOME, and the container's passwd home is read-only and /tmp noexec (jansi cannot
+    // load its native library there): keep ~/.m2 and jansi under HOME, as the ticket workspace already is.
+    const jansi = join(env.HOME!, '.cache', 'jansi')
+    mkdirSync(jansi, { recursive: true })
+    env.MAVEN_OPTS = `-Duser.home=${env.HOME} -Djansi.tmpdir=${jansi}`
   }
   return env
 }

@@ -109,12 +109,12 @@ describe('TuiTui per-group listen mode', () => {
       expect(state.get(`tuitui-event:quiet-${group}`)).toMatchObject({ status: 'ignored', reason: 'not_mentioned' })
     }
   })
-  it('receives an unmentioned message from anyone in an all group as an unaddressed Trigger', async () => {
-    const { receive } = await run(frame('all-1', 'g3', false, 'pipeline is red again'))
-    expect(receive).toHaveBeenCalledTimes(1)
-    const trigger = receive.mock.calls[0]![0]
-    expect(trigger.addressed).toBeUndefined()
-    expect(trigger).toMatchObject({ actor: { source: 'tuitui', id: 'bob' }, meta: { groupId: 'g3', mentioned: false }, text: 'pipeline is red again' })
+  it('records an unmentioned message from anyone in an all group without handing it to the Engine', async () => {
+    const { receive, state } = await run(frame('all-1', 'g3', false, 'pipeline is red again'))
+    expect(receive).not.toHaveBeenCalled()
+    expect(state.get('tuitui-event:all-1')).toMatchObject({ status: 'recorded', addressed: false, groupId: 'g3', messageId: 'msg-all-1',
+      senderId: 'bob', text: 'pipeline is red again' })
+    expect(state.get('tuitui-event:all-1')).not.toHaveProperty('reason')
   })
   it('still marks a mention in an all group as addressed', async () => {
     const { receive } = await run(frame('all-2', 'g3', true, '@bot fix it'))
@@ -125,8 +125,8 @@ describe('TuiTui per-group listen mode', () => {
     const extra = { notify, tickets: { get: () => undefined }, triggers: { get: () => undefined }, config: () => ({ projects: [] }) }
     const { receive, state } = await run(frame('all-3', 'g3', false, '/approve t-1'), extra)
     expect(notify).not.toHaveBeenCalled()
-    expect(state.get('tuitui-event:all-3')).toMatchObject({ status: 'received' })
-    expect(receive.mock.calls[0]![0].addressed).toBeUndefined()
+    expect(receive).not.toHaveBeenCalled()
+    expect(state.get('tuitui-event:all-3')).toMatchObject({ status: 'recorded', text: '/approve t-1' })
   })
   it('ignores an unconfigured group even when another group listens to all', async () => {
     const { receive, state } = await run(frame('other-1', 'g9', false, 'hello'))
@@ -135,14 +135,12 @@ describe('TuiTui per-group listen mode', () => {
   })
   it('declares observed scope and an admission row for each configured group, without wildcards', () => {
     expect(tuituiKind.scope!({ meta: { groupId: 'g2' } }, watched)).toEqual({ listened: true, observed: false, row: 'g2' })
-    expect(tuituiKind.scope!({ meta: { groupId: 'g3' } }, watched)).toEqual({ listened: true, observed: true, row: 'g3' })
+    // "All" is record-only, so it never widens the Policy's receiving scope.
+    expect(tuituiKind.scope!({ meta: { groupId: 'g3' } }, watched)).toEqual({ listened: true, observed: false, row: 'g3' })
     expect(tuituiKind.scope!({ meta: { groupId: 'g9' } }, watched)).toEqual({ listened: false, reason: 'group_not_configured' })
-    const rows = tuituiKind.policy!.rows!(watched as never)
-    expect(rows.map(row => row.id)).toEqual(['g1', 'g2', 'g3'])
-    expect(rows[0]!.cells).toEqual({ listedUnaddressed: false, unlistedAddressed: true, unlistedUnaddressed: false })
-    expect(rows[2]!.cells).toEqual({ listedUnaddressed: true, unlistedAddressed: true, unlistedUnaddressed: true })
+    expect(tuituiKind.policy!.rows).toBeUndefined()
   })
-  it('lets anyone in an all group originate an inferred candidate only through its own admission row', () => {
+  it('keeps unaddressed triggers inadmissible even with an admission row for the group', () => {
     const settings = (admission: Record<string, unknown>, mode: 'off' | 'observe' | 'auto' = 'auto') => SettingsSchema.parse({ eval: { mode },
       sources: { tuitui: { enabled: true, config: watched } }, policy: { sources: { tuitui: { allowed: [], admission } } } })
     const gate = (s: ReturnType<typeof settings>, groupId: string, addressed?: 'mention') => {
@@ -154,7 +152,8 @@ describe('TuiTui per-group listen mode', () => {
     }
     // Defaults keep the old behavior: an unlisted sender is ignored everywhere.
     expect(gate(settings({}), 'g3')).toMatchObject({ admissible: false })
-    expect(gate(settings({ g3: { unlistedUnaddressed: 'inferred' } }), 'g3')).toMatchObject({ admissible: true, strength: 'inferred', basis: { row: 'g3', cell: 'unlistedUnaddressed' } })
+    // "All" never emits an unaddressed Trigger, and the Policy would still refuse one: record-only cannot become a reply.
+    expect(gate(settings({ g3: { unlistedUnaddressed: 'inferred' } }), 'g3')).toMatchObject({ admissible: false })
     expect(gate(settings({ g3: { unlistedUnaddressed: 'inferred' } }, 'off'), 'g3')).toMatchObject({ admissible: false })
     // The g3 row grants nothing to the mentions-only g2.
     expect(gate(settings({ g3: { unlistedUnaddressed: 'inferred' }, g2: { unlistedUnaddressed: 'inferred' } }), 'g2')).toMatchObject({ admissible: false })

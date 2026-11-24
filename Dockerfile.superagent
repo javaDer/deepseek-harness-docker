@@ -4,7 +4,7 @@ ARG NODE_IMAGE=docker.io/library/node:24-trixie
 ARG BASE_IMAGE=docker.io/runzhliu/deepseek-harness:0.2.2-rc.3-r1-market.1
 ARG JDK8_IMAGE=docker.io/library/maven:3.6.3-jdk-8
 # JDK 21 and Maven 3.9.11 for the `jdk21-maven` toolchain; the internal CI image of the same tag can be passed with --build-arg.
-ARG JDK21_IMAGE=docker.io/library/maven:3.9.11-eclipse-temurin-21
+ARG JDK21_IMAGE=docker.io/library/maven:3.9.11-eclipse-temurin-21@sha256:6fdc855a6ed81d288ca7ca37ac6ff5e9308b612485c0801d70b25a858c83d237
 # JDK 8 and Maven 3.6.3 come from the image GitLab CI runs, so a GitLab ticket's `jdk8-maven` verification runs the toolchain
 # its pipeline ran; they are copied because Debian no longer packages JDK 8.
 FROM ${JDK8_IMAGE} AS jdk8
@@ -93,11 +93,14 @@ COPY scripts/deepseek-harness-superagent-entrypoint /usr/local/bin/deepseek-harn
 RUN chmod 0755 /usr/local/bin/deepseek-harness-superagent-entrypoint
 USER node
 # JAVA8_HOME / JAVA21_HOME are what the `jdk8-maven` / `jdk21-maven` toolchains hand a GitLab ticket's verification as JAVA_HOME.
+# MAVEN_OPTS: the JVM reads user.home from passwd (/home/node, read-only here), and /tmp is noexec (jansi's native
+# library cannot load there), so a worker's own mvn keeps ~/.m2 and jansi under HOME; the entrypoint creates the jansi directory.
 # glab is the first-class CLI for GitLab (wisgit); its auth persists in the dedicated volume.
 ENV GH_CONFIG_DIR=/home/node/.dsh/gh-superagent \
     GLAB_CONFIG_DIR=/home/node/.dsh/glab-superagent \
     JAVA8_HOME=/opt/jdk8 \
     JAVA21_HOME=/opt/jdk21 \
+    MAVEN_OPTS="-Duser.home=/workspace -Djansi.tmpdir=/workspace/.cache/jansi" \
     PATH=/opt/jdk8/bin:/opt/maven363/bin:$PATH
 WORKDIR /workspace
 ARG SUPERAGENT_IMAGE_VERSION=0.2.2-rc.3-r1-superagent.1

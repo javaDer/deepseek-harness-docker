@@ -75,3 +75,19 @@ it('gives up a release of subagents that does not end within 10 seconds, and can
   } finally { vi.useRealTimers() }
   expect(agent.cancel).toHaveBeenCalledWith({ kind: 'user' }, { keepInbox: false })
 })
+
+it('works with DSH 0.2.2-rc.5 subagents, which join and release the whole tree instead of named children', async () => {
+  const jobs = jobRegistry()
+  const agent = { id: 'worker-t1', status: 'idle', whenIdle: async () => {}, inbox: { nextTurn: [], nextStep: [] }, cancel: vi.fn() } as unknown as
+    Agent & { cancel: ReturnType<typeof vi.fn> }
+  // rc.5 has no waitForChildren, listChildren or drainChildren: calling them was the "is not a function" failure.
+  const subagents = { waitForTreeWork: vi.fn(async () => false), drainDescendants: vi.fn(async () => {}),
+    listDescendants: vi.fn(async () => [{ kind: 'child', id: 'child-1' }, { kind: 'diagnostic', id: 'gone', reason: 'unavailable' }]) }
+  const ctx = { get: (name: string) => ({ jobs: jobs.service, subagents } as Record<string, unknown>)[name],
+    agents: { get: (id: string) => id === 'child-1' ? {} : undefined } } as unknown as Context
+  expect(await untilQuiet(ctx, agent, new AbortController().signal)).toBe(true)
+  expect(subagents.waitForTreeWork).toHaveBeenCalledWith(agent)
+  await stopSubagents(ctx, agent)
+  expect(subagents.drainDescendants).toHaveBeenCalledWith([agent])
+  expect(agent.cancel).toHaveBeenCalled()
+})

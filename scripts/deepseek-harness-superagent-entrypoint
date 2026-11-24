@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 node /opt/deepseek-harness/superagent-init.cjs "$@"
+# jansi.tmpdir in the image's MAVEN_OPTS must exist: jansi does not create it, and /tmp is noexec.
+mkdir -p /workspace/.cache/jansi
 # Keep DSH's own trusted-host boundary aligned with the single exact HTTPS
 # origin accepted by the Super Agent management API. Empty means loopback only.
 origin="${DSH_SUPERAGENT_TRUSTED_ORIGIN:-}"

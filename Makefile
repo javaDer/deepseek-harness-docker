@@ -10,7 +10,7 @@ SUPERAGENT_IMAGE_VERSION ?= $(IMAGE_VERSION)-superagent.1
 # Built locally from the vendored dsh-superagent source in superagent/prototype/ (GitLab and TuiTui); never the upstream tag of the same name.
 SUPERAGENT_IMAGE_REPOSITORY ?= localhost/dsh-superagent
 JDK8_IMAGE ?= docker.io/library/maven:3.6.3-jdk-8
-JDK21_IMAGE ?= docker.io/library/maven:3.9.11-eclipse-temurin-21
+JDK21_IMAGE ?= docker.io/library/maven:3.9.11-eclipse-temurin-21@sha256:6fdc855a6ed81d288ca7ca37ac6ff5e9308b612485c0801d70b25a858c83d237
 BROWSER_PLUGIN_VERSION ?= 0.1.6
 BWRAP_IMAGE_VERSION ?= $(IMAGE_VERSION)-bwrap.1
 UNGOOGLED_CHROMIUM_VERSION ?= 152.0.7977.82-1

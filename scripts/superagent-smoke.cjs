@@ -67,9 +67,15 @@ async function api(path, method = 'GET', body) {
     const p=require('/opt/dsh-superagent/package.json');
     if(fs.existsSync('/home/node/.dsh/.credentials.yaml')||fs.existsSync('/opt/deepseek-harness/superagent-template/.credentials.yaml'))throw Error('credentials in image');
     if(fs.existsSync('/opt/dsh-superagent/src')||fs.existsSync('/opt/dsh-superagent/tests'))throw Error('development tree in image');
-    console.log(JSON.stringify({version:p.version,uid:process.getuid(),gh:cp.execFileSync('gh',['--version'],{encoding:'utf8'}).split('\\n')[0],glab:cp.execFileSync('glab',['--version'],{encoding:'utf8'}).split('\\n')[0],tmux:cp.execFileSync('tmux',['-V'],{encoding:'utf8'}).trim(),gitLfs:cp.execFileSync('git',['lfs','version'],{encoding:'utf8'}).trim()}));
+    const raw=(cmd,args,env)=>cp.spawnSync(cmd,args,{encoding:'utf8',env:{...process.env,...env}});
+    const java21=raw('/opt/jdk21/bin/java',['-version']),mvn21=raw('/opt/jdk21/bin/mvn',['-v'],{JAVA_HOME:'/opt/jdk21',PATH:'/opt/jdk21/bin:/usr/local/bin:/usr/bin:/bin'});
+    console.log(JSON.stringify({version:p.version,uid:process.getuid(),gh:cp.execFileSync('gh',['--version'],{encoding:'utf8'}).split('\\n')[0],glab:cp.execFileSync('glab',['--version'],{encoding:'utf8'}).split('\\n')[0],tmux:cp.execFileSync('tmux',['-V'],{encoding:'utf8'}).trim(),gitLfs:cp.execFileSync('git',['lfs','version'],{encoding:'utf8'}).trim(),java21:(java21.stderr||'')+(java21.stdout||''),mvn21:(mvn21.stderr||'')+(mvn21.stdout||'')}));
   `]));
   assert.equal(contract.version, '0.1.0'); assert.equal(contract.uid, 1000); assert(contract.gh.includes('2.103.3')); assert(contract.glab.includes('1.128.0'));
+  // `jdk21-maven` hands verification JAVA_HOME=/opt/jdk21 and only puts $JAVA_HOME/bin first, so mvn must resolve there.
+  assert(contract.java21.includes('version "21') || contract.java21.includes('openjdk version "21'), 'JDK 21 missing: ' + contract.java21);
+  assert(contract.mvn21.includes('Apache Maven 3.9.11'), 'Maven 3.9.11 missing: ' + contract.mvn21.slice(0, 300));
+  assert(contract.mvn21.includes('Java version: 21'), 'mvn does not run on JDK 21: ' + contract.mvn21.slice(0, 300));
   port = await unusedPort();
   run(['volume', 'create', volume]);
   run(['run', '-d', '--name', container, '--publish', `127.0.0.1:${port}:3080`, '--read-only',
@@ -124,7 +130,7 @@ async function api(path, method = 'GET', body) {
   try { run(['run', '--rm', '--volume', `${existing}:/home/node/.dsh`, image, '--profile', 'web', '--dump-config']); } catch { refused = true; }
   assert(refused, 'Existing personal profile was not refused');
   assert.equal(run(['run', '--rm', '--entrypoint', 'node', '--volume', `${existing}:/home/node/.dsh`, image, '-e', "process.stdout.write(require('node:fs').readFileSync(process.env.DSH_HOME+'/profiles/web/cordis.yml','utf8'))"]), 'existing-profile');
-  console.log(JSON.stringify({ superagent: contract.version, gh: contract.gh, glab: contract.glab, uid: contract.uid, authenticatedWeb: true,
+  console.log(JSON.stringify({ superagent: contract.version, gh: contract.gh, glab: contract.glab, uid: contract.uid, jdk21: true, maven3911: true, authenticatedWeb: true,
     publishedLoopbackPort: true, crossOriginRejected: true, initiallyPaused: true, sourcesOff: true, persistedSettings: true,
     existingProfilePreserved: true, modelRequestsMade: false, repositoryConnected: false }));
 })().catch(error => {

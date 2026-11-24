@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OutboundMessage, Ticket, Trigger } from '../src/core/index.ts'
-import { checkChange, deliver, evidenceKind, guardWrite, protectedPath, Refused, testCounts, verify, type GitlabDeliveryHost } from '../src/app/gitlab-delivery.ts'
+import { checkChange, deliver, evidenceKind, guardWrite, protectedPath, Refused, testCounts, toolEnv, verify, type GitlabDeliveryHost } from '../src/app/gitlab-delivery.ts'
 import { decideApproval, GITLAB_KV, MAX_FIX_ATTEMPTS, type GitlabTicket } from '../src/sources/gitlab-records.ts'
 import type { GitlabConfig, GitlabProject } from '../src/sources/gitlab.ts'
 import { gitEnv } from './fixtures/git.ts'
@@ -212,6 +212,13 @@ describe('GitLab RED / FIX / GREEN and Draft MR delivery', () => {
     const w = world({ project: { toolchain: 'jdk8-maven' } })
     w.host = { ...w.host, hostEnv: { PATH: process.env.PATH } }
     await expect(verify(w.host, w.ticket.id, 'red')).resolves.toMatchObject({ status: 'blocked', reason: expect.stringContaining('JAVA8_HOME') })
+  })
+  it('points Maven at a writable home and an executable temp directory, which passwd and a noexec /tmp do not give', () => {
+    const home = mkdtempSync(join(tmpdir(), 'maven-home-'))
+    const env = toolEnv({ hostEnv: { PATH: '/usr/bin', HOME: home, JAVA21_HOME: '/opt/jdk21' } } as never, 'jdk21-maven') as Record<string, string>
+    expect(env.MAVEN_OPTS).toBe(`-Duser.home=${home} -Djansi.tmpdir=${home}/.cache/jansi`)
+    expect(existsSync(`${home}/.cache/jansi`)).toBe(true)
+    expect((toolEnv({ hostEnv: { PATH: '/usr/bin', HOME: home } } as never, 'minimal') as Record<string, string>).MAVEN_OPTS).toBeUndefined()
   })
   it('stops after the maximum number of failed GREEN attempts', async () => {
     const w = world()
