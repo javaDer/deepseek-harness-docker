@@ -14,8 +14,8 @@ concurrency:
 env:
   GHCR_IMAGE: ghcr.io/javader/deepseek-harness
   # Kept at the literal `make version-check` requires; the release tag is separate so a new build cannot reuse an existing tag.
-  SUPERAGENT_IMAGE_VERSION: 0.2.2-rc.3-r1-superagent.1
-  RELEASE_SUPERAGENT_IMAGE_VERSION: 0.2.2-rc.3-r1-superagent.watchall.1
+  SUPERAGENT_IMAGE_VERSION: 0.2.3-alpha.2-r1-superagent.1
+  RELEASE_SUPERAGENT_IMAGE_VERSION: 0.2.3-alpha.2-r1-superagent.watchall.1
 
 jobs:
   platform:
@@ -65,7 +65,7 @@ jobs:
             SUPERAGENT_IMAGE_VERSION=${{ env.RELEASE_SUPERAGENT_IMAGE_VERSION }}
             IMAGE_REVISION=${{ github.sha }}
       - name: Verify the inherited runtime
-        run: ./scripts/smoke.sh localhost/deepseek-harness:superagent-${{ matrix.arch }} 0.2.2-rc.3 10.15.1 1.66.9
+        run: ./scripts/smoke.sh localhost/deepseek-harness:superagent-${{ matrix.arch }} 0.2.3-alpha.2 10.15.1 1.66.9
       - name: Verify setup defaults, authentication and persistence
         run: node scripts/superagent-smoke.cjs localhost/deepseek-harness:superagent-${{ matrix.arch }}
       - name: Push only tested platform images

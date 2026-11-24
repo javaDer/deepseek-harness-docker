@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
-ARG NODE_IMAGE=docker.io/library/node:24-trixie
-ARG BASE_IMAGE=docker.io/runzhliu/deepseek-harness:0.2.2-rc.3-r1-market.1
+ARG NODE_IMAGE=docker.io/library/node:24.22.3-trixie
+ARG BASE_IMAGE=docker.io/runzhliu/deepseek-harness:0.2.3-alpha.2-r1-market.1
 ARG JDK8_IMAGE=docker.io/library/maven:3.6.3-jdk-8
 # JDK 21 and Maven 3.9.11 for the `jdk21-maven` toolchain; the internal CI image of the same tag can be passed with --build-arg.
 ARG JDK21_IMAGE=docker.io/library/maven:3.9.11-eclipse-temurin-21@sha256:6fdc855a6ed81d288ca7ca37ac6ff5e9308b612485c0801d70b25a858c83d237
@@ -11,7 +11,7 @@ FROM ${JDK8_IMAGE} AS jdk8
 FROM ${JDK21_IMAGE} AS jdk21
 
 # Built from the vendored dsh-superagent source in superagent/prototype/ (see superagent/prototype/VENDOR.md),
-# which carries the GitLab (wisgit) and TuiTui Sources and DSH 0.2.2 container compatibility.
+# which carries the GitLab (wisgit) and TuiTui Sources and DSH 0.2.3 container compatibility.
 FROM ${NODE_IMAGE} AS superagent-builder
 ARG SUPERAGENT_PNPM_VERSION=11.7.0
 WORKDIR /build/superagent
@@ -103,13 +103,13 @@ ENV GH_CONFIG_DIR=/home/node/.dsh/gh-superagent \
     MAVEN_OPTS="-Duser.home=/workspace -Djansi.tmpdir=/workspace/.cache/jansi" \
     PATH=/opt/jdk8/bin:/opt/maven363/bin:$PATH
 WORKDIR /workspace
-ARG SUPERAGENT_IMAGE_VERSION=0.2.2-rc.3-r1-superagent.1
+ARG SUPERAGENT_IMAGE_VERSION=0.2.3-alpha.2-r1-superagent.1
 ARG IMAGE_REVISION=unknown
 LABEL org.opencontainers.image.version="${SUPERAGENT_IMAGE_VERSION}" \
       org.opencontainers.image.revision="${IMAGE_REVISION}" \
       io.github.runzhliu.deepseek-harness.variant="superagent-prototype" \
       io.github.runzhliu.deepseek-harness.superagent-source="in-repo" \
       io.github.runzhliu.deepseek-harness.superagent-sources="gitlab,tuitui" \
-      io.github.runzhliu.deepseek-harness.superagent-compatibility="dsh-0.2.2-and-explicit-loopback-published-port"
+      io.github.runzhliu.deepseek-harness.superagent-compatibility="dsh-0.2.3-and-explicit-loopback-published-port"
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/deepseek-harness-superagent-entrypoint"]
 CMD ["--profile", "web", "--patch", "/opt/deepseek-harness/web.cordis.patch.yml", "--no-open"]

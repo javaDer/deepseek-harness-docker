@@ -9,11 +9,11 @@ services:
       context: .
       dockerfile: Dockerfile.superagent
       args:
-        BASE_IMAGE: ${DSH_IMAGE_REPOSITORY:-docker.io/runzhliu/deepseek-harness}:${MARKET_IMAGE_VERSION:-0.2.2-rc.3-r1-market.1}
-        SUPERAGENT_IMAGE_VERSION: ${SUPERAGENT_IMAGE_VERSION:-0.2.2-rc.3-r1-superagent.1}
+        BASE_IMAGE: ${DSH_IMAGE_REPOSITORY:-docker.io/runzhliu/deepseek-harness}:${MARKET_IMAGE_VERSION:-0.2.3-alpha.2-r1-market.1}
+        SUPERAGENT_IMAGE_VERSION: ${SUPERAGENT_IMAGE_VERSION:-0.2.3-alpha.2-r1-superagent.1}
     # A local name on purpose: the same tag under docker.io/runzhliu is the upstream image without GitLab and TuiTui,
     # and a pull of localhost/ fails loudly instead of silently starting it.
-    image: ${SUPERAGENT_IMAGE_REPOSITORY:-localhost/dsh-superagent}:${SUPERAGENT_IMAGE_VERSION:-0.2.2-rc.3-r1-superagent.1}
+    image: ${SUPERAGENT_IMAGE_REPOSITORY:-localhost/dsh-superagent}:${SUPERAGENT_IMAGE_VERSION:-0.2.3-alpha.2-r1-superagent.1}
     # Optional per-project secrets that a GitLab project names in the panel (secretEnv, writeTokenEnv); never committed.
     env_file:
       - path: superagent.env

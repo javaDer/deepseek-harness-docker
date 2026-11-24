@@ -97,12 +97,13 @@ fs.mkdirSync(outputDir, {recursive:true});
     await page.waitForTimeout(1000);
     console.log('Capturing the isolated Light start page.');
     await page.screenshot({path:path.join(outputDir,'deepseek-harness-web.png')});
-    execFileSync('docker',['exec',container,'node','-e',`
-      fetch('http://127.0.0.1:3080/browser-desktop/open', {
-        method:'POST', headers:{'content-type':'application/json'},
-        body:JSON.stringify({url:'${releaseUrl}'})
-      }).then(r=>r.json()).then(r=>{if(r.status!=='opened')process.exit(1)}).catch(()=>process.exit(1));
-    `],{stdio:['ignore','pipe','ignore']});
+    const opened = await page.evaluate(async url => {
+      const response = await fetch('/browser-desktop/open', {
+        method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({url})
+      });
+      return response.ok && (await response.json()).status === 'opened';
+    }, releaseUrl);
+    assert(opened, 'authenticated desktop request must open the upstream release');
     await page.getByRole('button',{name:'打开浏览器桌面并人工接管',exact:true}).click();
     const frame=page.frameLocator('iframe[title="容器 Chromium 桌面"]');
     await frame.locator('canvas').waitFor({state:'visible'});
@@ -135,8 +136,6 @@ fs.mkdirSync(outputDir, {recursive:true});
     await panel.getByRole('button',{name:'关闭',exact:true}).click();
     const editor=page.getByRole('textbox',{name:/描述你想要构建的内容/});
     const draft=version+' draft preservation check - not submitted';
-    await editor.fill(draft);
-    await page.waitForTimeout(500);
     await page.getByRole('button',{name:'添加工作区',exact:true}).click();
     const draftPicker=page.getByRole('dialog',{name:'选择工作区目录',exact:true});
     await draftPicker.getByRole('button',{name:'draft-check',exact:true}).first().click();
@@ -145,9 +144,20 @@ fs.mkdirSync(outputDir, {recursive:true});
     const workspaceChoice=page.getByRole('button',{name:'选择工作区',exact:true});
     for(let attempt=0;attempt<60 && !(await workspaceChoice.textContent()).includes('draft-check');attempt++) await page.waitForTimeout(500);
     assert((await workspaceChoice.textContent()).includes('draft-check'));
-    await workspaceChoice.click();
-    await page.getByRole('menuitem',{name:'demo-project',exact:true}).click();
-    await page.getByRole('button',{name:'新建会话',exact:true}).first().click();
+    const selectWorkspace = async name => {
+      await workspaceChoice.click();
+      await page.getByRole('menuitem',{name,exact:true}).click();
+      await page.waitForFunction(expected => document.querySelector('button[aria-label="选择工作区"]')?.textContent?.includes(expected),name);
+    };
+    await selectWorkspace('demo-project');
+    const selected = page.getByRole('treeitem',{selected:true});
+    const originalDraftKey = await selected.getAttribute('data-row-key');
+    assert(originalDraftKey, 'the selected draft must have a sidebar row');
+    await editor.fill(draft);
+    await selectWorkspace('draft-check');
+    await page.waitForFunction(key => document.querySelector('[role="treeitem"][aria-selected="true"]')?.getAttribute('data-row-key') !== key,originalDraftKey);
+    await selectWorkspace('demo-project');
+    await page.locator('[data-row-key=' + JSON.stringify(originalDraftKey) + '][aria-selected="true"]').waitFor();
     await editor.waitFor();
     let restored='';
     for(let attempt=0;attempt<60;attempt++) {

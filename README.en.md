@@ -16,16 +16,14 @@ This project packages the official DSH npm distribution into a reproducible Dock
 
 **One of the earliest unofficial Docker image projects for DeepSeek Harness, maintained since [August 13, 2026](https://github.com/runzhliu/deepseek-harness-docker/commit/0d12e3bdb6dc5c0f408870b73b1914359a4f9aca).** It provides AMD64/ARM64 images on Docker Hub and GHCR, Docker Compose, rootless Podman, and Helm deployments, with ongoing upstream release tracking.
 
-> Current baseline: `@deepseek-ai/dsh@0.2.2-rc.3`. DeepSeek Harness is still a pre-release. Re-run the build and smoke tests before every version upgrade.
+> Current baseline: `@deepseek-ai/dsh@0.2.3-alpha.2`. DeepSeek Harness is still a pre-release. Re-run the build and smoke tests before every version upgrade.
 
-`0.2.2-rc.3` maps directly to the official [`dsh-v0.2.2-rc.3`](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.2-rc.3) Release and [`@deepseek-ai/dsh@0.2.2-rc.3`](https://www.npmjs.com/package/@deepseek-ai/dsh/v/0.2.2-rc.3) in the npm Registry; it is not a project-defined version. This project packages the installable npm distribution instead of building source, and intentionally does not publish a drifting Docker `latest` tag.
+`0.2.3-alpha.2` maps directly to the official [`dsh-v0.2.3-alpha.2`](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.3-alpha.2) Release and [`@deepseek-ai/dsh@0.2.3-alpha.2`](https://www.npmjs.com/package/@deepseek-ai/dsh/v/0.2.3-alpha.2) in the npm Registry; it is not a project-defined version. This project packages the installable npm distribution instead of building source, and intentionally does not publish a drifting Docker `latest` tag.
 
 
-`0.2.2-rc.2` improves named and nested SubAgents, AgentTeam and worktree review. Session archival now cleans eligible Git worktrees by default; review the upstream migration notes for custom plugins and SDK integrations.
+DSH 0.2.3 adds remote login, Git plugin sources and GitHub/GitLab code review. Sessions default to JSONL with optional SQLite storage. Migrate Python PTC scripts to JavaScript PTC. [Upstream release notes](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.3-alpha.1)
 
-`0.2.2-rc.3` adds an experimental DeepSeek conversation import plugin and fixes Windows desktop in-app updates.
-
-> **0.2.2 migration:** Node.js `24.9` is the minimum. Review custom plugins against the Session-projection, tool-execution and PTC APIs. Web Fetch allows private addresses, so deployments must restrict egress themselves. Set explicit capacities for custom models. Back up the data volume before upgrading and restore that backup when downgrading. See the [upstream notes](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.2-rc.3).
+> **0.2.2 migration:** Node.js `24.9` is the minimum. Review custom plugins against the Session-projection, tool-execution and PTC APIs. Web Fetch allows private addresses, so deployments must restrict egress themselves. Set explicit capacities for custom models. Back up the data volume before upgrading and restore that backup when downgrading. See the [upstream notes](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.2-rc.2).
 
 > **alpha.4 plugin compatibility:** A third-party plugin's `engines.dsh` declaration takes precedence when checking DSH compatibility. Plugins without it retain the previous rules. Check supported version ranges when upgrading third-party plugins.
 
@@ -47,7 +45,7 @@ This project packages the official DSH npm distribution into a reproducible Dock
 
 ![DeepSeek Harness Web UI running from this image](assets/deepseek-harness-web.png)
 
-_Light-theme capture (2026-11-13, DSH `0.2.2-rc.3`) from an isolated, empty demo workspace. No personal sessions or credentials are shown. No model was configured and no model call was made._
+_Light-theme capture (2026-11-23, DSH `0.2.3-alpha.2`) from an isolated, empty demo workspace. No personal sessions or credentials are shown. No model was configured and no model call was made._
 
 ## Project status
 
@@ -104,7 +102,7 @@ User code lives separately at `/workspace`. Compose combines a named `dsh-home` 
 
 | Problem | Upstream behavior | Project decision |
 | --- | --- | --- |
-| Node / glibc | Requires Node 24.9+; some user binaries require a newer glibc | Pin the official non-slim `node:24-trixie`, Debian 13 with glibc 2.41 |
+| Node / glibc | Requires Node 24.x from 24.22.3, or Node 26.13.1 and later; some user binaries require a newer glibc | Pin the official non-slim `node:24.22.3-trixie`, Debian 13 with glibc 2.41 |
 | Native dependencies and Agent tools | `node-pty` or third-party plugins may need native builds; the Agent needs common development commands | Install DSH in a separate stage; intentionally retain the buildpack-deps toolchain at runtime and add `jq`, `less`, `ripgrep`, `rsync`, `zip`, and related tools |
 | Web bind | Both CLI and configuration reject wildcard addresses from `0.2.1-alpha.2` | Keep DSH on loopback; relay one concrete container IP; host ports 3080/6080 remain on `127.0.0.1` |
 | Web security | Launch-token authentication, Host/Origin checks, and optional native TLS; noVNC is unauthenticated and tools can execute code | HTTP with loopback publication by default; optional Caddy HTTPS + Basic Auth; no public Ingress/LoadBalancer |
@@ -139,7 +137,7 @@ DSH_WORKSPACE=/absolute/path/to/project \
   docker compose -f compose.yaml -f compose.bwrap.yaml up -d --no-build
 ```
 
-The overlay selects immutable image `runzhliu/deepseek-harness:0.2.2-rc.3-r1-bwrap.1` and adds `seccomp=unconfined` plus `systempaths=unconfined`, allowing non-root `bwrap` to create its inner user/mount/PID namespace and mount a fresh `/proc`. UID 1000, a read-only root filesystem, `cap_drop: ALL`, `no-new-privileges`, and minimal mounts remain in force. The two options still widen the outer container's syscall and `/proc` surface, so this variant never becomes the default. The host must also permit unprivileged user namespaces.
+The overlay selects immutable image `runzhliu/deepseek-harness:0.2.3-alpha.2-r1-bwrap.1` and adds `seccomp=unconfined` plus `systempaths=unconfined`, allowing non-root `bwrap` to create its inner user/mount/PID namespace and mount a fresh `/proc`. UID 1000, a read-only root filesystem, `cap_drop: ALL`, `no-new-privileges`, and minimal mounts remain in force. The two options still widen the outer container's syscall and `/proc` surface, so this variant never becomes the default. The host must also permit unprivileged user namespaces.
 
 This path is supported only for Docker Compose, not rootless Podman or Kubernetes. On Podman hosts where Landlock exists in the kernel, enable that LSM instead. Reproduce the confinement boundary on the target Docker host with:
 
@@ -148,7 +146,15 @@ make bwrap-build
 make bwrap-smoke
 ```
 
-The test proves that `/workspace` is writable inside bubblewrap while another writable outer mount remains denied to the model command. See [Issue #35](https://github.com/runzhliu/deepseek-harness-docker/issues/35) for the host analysis and reports.
+The test proves that `/workspace` is writable inside bubblewrap while another writable outer mount remains denied to the model command. It also proves that the agent's scratch directory survives between tool calls. See [Issue #35](https://github.com/runzhliu/deepseek-harness-docker/issues/35) for the host analysis and reports, and [Issue #48](https://github.com/runzhliu/deepseek-harness-docker/issues/48) for the `/tmp` behavior.
+
+The bubblewrap profile mounts a fresh, empty `/tmp` for every tool call, so scratch files written there are gone by the next call. The variant therefore sets `BASH_ENV=/opt/deepseek-harness/bwrap-bash-env`, a small script that bash sources before each tool call and that points `TMPDIR` at the session workspace's `.tmp` directory (`/workspace/.tmp` for a session rooted at `/workspace`, or `/workspace/<sub>/.tmp` when the session is rooted deeper, where `/workspace` itself is read-only inside the cage). Nothing is changed when `TMPDIR` already names a writable directory, and the script never prints or fails.
+
+Agents and scripts should keep scratch files in `$TMPDIR`; add `.tmp/` to the project's `.gitignore` so they stay out of version control. If you set your own `BASH_ENV` (for example an environment file on a tools volume), it replaces this one; source it from there:
+
+```bash
+. /opt/deepseek-harness/bwrap-bash-env
+```
 
 ### Why the Helm chart uses a StatefulSet
 
@@ -183,7 +189,7 @@ Open the complete <http://127.0.0.1:3080> URL carrying `?token=...` after `dsh w
 
 When `DSH_WORKSPACE` is unset, Compose uses a separate `dsh-workspace` named volume so the Agent cannot accidentally modify this repository. Set `DSH_WORKSPACE=/absolute/path/to/project` only after choosing the intended host project.
 
-The default immutable image revision is [`runzhliu/deepseek-harness:0.2.2-rc.3-r1`](https://hub.docker.com/r/runzhliu/deepseek-harness). The same multi-platform artifact is also published to GitHub Container Registry as [`ghcr.io/runzhliu/deepseek-harness:0.2.2-rc.3-r1`](https://github.com/users/runzhliu/packages/container/package/deepseek-harness). `r1` attaches the matching official Playwright MCP Browser Use provider to the visible Chromium and retains versioned noVNC asset paths so an upgrade cannot mix incompatible cached ES modules. Compose keeps the build definition for reproducibility and review; run `docker compose build --pull` before startup when you explicitly want a local build.
+The default immutable image revision is [`runzhliu/deepseek-harness:0.2.3-alpha.2-r1`](https://hub.docker.com/r/runzhliu/deepseek-harness). The same multi-platform artifact is also published to GitHub Container Registry as [`ghcr.io/runzhliu/deepseek-harness:0.2.3-alpha.2-r1`](https://github.com/users/runzhliu/packages/container/package/deepseek-harness). `r1` attaches the matching official Playwright MCP Browser Use provider to the visible Chromium and retains versioned noVNC asset paths so an upgrade cannot mix incompatible cached ES modules. Compose keeps the build definition for reproducibility and review; run `docker compose build --pull` before startup when you explicitly want a local build.
 
 ### Rootless Podman
 
@@ -267,7 +273,7 @@ The public plugin uses Harness's `sidebar.footer.action` and `shell.overlay` ext
 
 ![Movable and resizable Chromium browser embedded in the Harness Web UI](assets/browser-desktop-webui.png)
 
-_Light-theme capture (2026-11-13, DSH `0.2.2-rc.3`, browser-desktop plugin `0.1.6`): the browser panel is inside Harness and displays the official 0.2.2-rc.3 GitHub Release page._
+_Light-theme capture (2026-11-23, DSH `0.2.3-alpha.2`, browser-desktop plugin `0.1.7`): the browser panel is inside Harness and displays the official 0.2.3-alpha.2 GitHub Release page._
 
 This follows the visible-desktop idea from [`docker-antigravity`](https://github.com/runzhliu/docker-antigravity) without adopting its amd64 base or Selkies. Debian's native packages keep the image usable on both Apple Silicon and x86 Linux. The official [Browser Use architecture](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/browser-use.md) and [Sidebar Browser limitations](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/client/ui-sidebar-browser/README.md) describe the boundary between these layers. Port 6080 is loopback-only like 3080; the native noVNC endpoint has no authentication and must never be exposed directly. The optional LAN overlay carries the versioned `/novnc-*` route through the same HTTPS and authentication boundary as the Web UI.
 
@@ -281,15 +287,15 @@ Compose gives Chromium a 1GB `/dev/shm`. The launcher adds `--no-sandbox` only t
 
 #### Optional ungoogled-chromium image
 
-The default image keeps Debian Chromium for Debian's security-update and distribution supply chain. Select the separate [`runzhliu/deepseek-harness:0.2.2-rc.3-r1-ungoogled.1`](https://hub.docker.com/r/runzhliu/deepseek-harness/tags) variant only when idle browser egress must be minimized:
+The default image keeps Debian Chromium for Debian's security-update and distribution supply chain. Select the separate [`runzhliu/deepseek-harness:0.2.3-alpha.2-r1-ungoogled.1`](https://hub.docker.com/r/runzhliu/deepseek-harness/tags) variant only when idle browser egress must be minimized:
 
 ```bash
-export DSH_IMAGE_VERSION=0.2.2-rc.3-r1-ungoogled.1
+export DSH_IMAGE_VERSION=0.2.3-alpha.2-r1-ungoogled.1
 docker compose pull
 DSH_WORKSPACE=/absolute/path/to/your/project docker compose up -d --no-build
 ```
 
-This image pins `ungoogled-chromium@152.0.7977.82-1` and verifies distinct SHA256 values for the amd64 and arm64 downloads. Its smoke test starts the complete Harness/noVNC desktop, verifies the official Browser Use attachment configuration, invokes `browser_open`, and then rejects any GCM port `5228` connection or `google_apis/gcm` log. It automatically uses `/home/node/.dsh/chrome-profile-ungoogled`, separate from the default Debian Chromium profile. GHCR uses the same tag; Helm users can explicitly set `--set image.tag=0.2.2-rc.3-r1-ungoogled.1`.
+This image pins `ungoogled-chromium@152.0.7977.82-1` and verifies distinct SHA256 values for the amd64 and arm64 downloads. Its smoke test starts the complete Harness/noVNC desktop, verifies the official Browser Use attachment configuration, invokes `browser_open`, and then rejects any GCM port `5228` connection or `google_apis/gcm` log. It automatically uses `/home/node/.dsh/chrome-profile-ungoogled`, separate from the default Debian Chromium profile. GHCR uses the same tag; Helm users can explicitly set `--set image.tag=0.2.3-alpha.2-r1-ungoogled.1`.
 
 The variant uses the community [`ungoogled-chromium-portablelinux`](https://github.com/ungoogled-software/ungoogled-chromium-portablelinux) build, not a Debian package. The [upstream binary index](https://github.com/ungoogled-software/ungoogled-chromium-binaries) warns that contributor binaries may not be reproducible and their authenticity cannot be guaranteed; Google Safe Browsing, sync, push, Widevine, and Chrome Web Store integration may also be absent or require manual setup. It therefore never replaces the default image or receives a moving `latest` tag. Reproduce and test it locally with:
 
@@ -304,14 +310,14 @@ The plugin is a standalone DSH bundle under [`plugins/dsh-browser-desktop`](plug
 
 ```bash
 npm pack ./plugins/dsh-browser-desktop --pack-destination /tmp
-dsh plugin --profile web add /tmp/runzhliu-dsh-browser-desktop-0.1.6.tgz
+dsh plugin --profile web add /tmp/runzhliu-dsh-browser-desktop-0.1.7.tgz
 ```
 
-Plugin `0.1.6` adds compatibility with the DSH `0.2.2` client-module runtime while retaining `0.1.2`, `0.2.0` and `0.2.1` compatibility; older DSH `0.1.0`/`0.1.1` release candidates should keep using plugin `0.1.1`. After npm publication, install it with `dsh plugin --profile web add @runzhliu/dsh-browser-desktop`. The npm package supplies only the Harness host/Web integration; it does not install Chromium, Xvfb, noVNC, or an official Browser Use provider. This repository's image is the complete reference runtime. Official DSH discovers community plugins through npm/GitHub and the `dsh-plugin` GitHub topic.
+Plugin `0.1.7` adds compatibility with the DSH `0.2.3` client-module runtime while retaining `0.1.2`, `0.2.0`, `0.2.1` and `0.2.2` compatibility; older DSH `0.1.0`/`0.1.1` release candidates should keep using plugin `0.1.1`. After npm publication, install it with `dsh plugin --profile web add @runzhliu/dsh-browser-desktop`. The npm package supplies only the Harness host/Web integration; it does not install Chromium, Xvfb, noVNC, or an official Browser Use provider. This repository's image is the complete reference runtime. Official DSH discovers community plugins through npm/GitHub and the `dsh-plugin` GitHub topic.
 
 ### Optional preinstalled Super Agent image
 
-The `0.2.2-rc.3-r1-superagent.1` image extends the market image with the **vendored** dsh-superagent in [`superagent/prototype/`](superagent/prototype/VENDOR.md): the upstream [DeepSeek Super Agent prototype](https://github.com/deepseek-ai/dsh-superagent-prototype) `0.1.0` plus the GitLab (wisgit) and TuiTui Sources, offline seeding and DSH `0.2.2` container compatibility. It is built from the in-repo source snapshot instead of a downloaded upstream commit, under the local name `localhost/dsh-superagent` so it is never confused with the upstream image of the same tag, which has neither GitLab nor TuiTui. It includes glab `1.128.0` (the first-class CLI for wisgit), JDK 8 / Maven 3.6.3 (the `jdk8-maven` toolchain), GitHub CLI `2.103.3` (deployment repository only), tmux and Git LFS.
+The `0.2.3-alpha.2-r1-superagent.1` image extends the market image with the **vendored** dsh-superagent in [`superagent/prototype/`](superagent/prototype/VENDOR.md): the upstream [DeepSeek Super Agent prototype](https://github.com/deepseek-ai/dsh-superagent-prototype) `0.1.0` plus the GitLab (wisgit) and TuiTui Sources, offline seeding and DSH `0.2.2` container compatibility. It is built from the in-repo source snapshot instead of a downloaded upstream commit, under the local name `localhost/dsh-superagent` so it is never confused with the upstream image of the same tag, which has neither GitLab nor TuiTui. It includes glab `1.128.0` (the first-class CLI for wisgit), JDK 8 / Maven 3.6.3 (the `jdk8-maven` toolchain), GitHub CLI `2.103.3` (deployment repository only), tmux and Git LFS.
 
 Upstream describes it as a research prototype, not an official DeepSeek product. **Processing, Sources and automatic evaluation are off on first startup**; every Source is off in the image's default store, and only GitLab / TuiTui are enabled at runtime from the environment. (The GitHub Source stays off; its plugin remains loaded because the deployment-repository configuration lives in that Source's config. The Feishu plugin is not loaded.)
 
@@ -358,11 +364,11 @@ DSH_WORKSPACE=/absolute/path/to/your/project \
   docker compose -f compose.yaml -f compose.market.yaml up -d --no-build
 ```
 
-The variant has the unambiguous `runzhliu/deepseek-harness:0.2.2-rc.3-r1-market.1` tag and pins `dshmarket@1.66.9`; it does not replace the default DSH tag or `latest`. It is an optional community integration, not a DeepSeek component, and neither DeepSeek nor this project audits or endorses catalog entries.
+The variant has the unambiguous `runzhliu/deepseek-harness:0.2.3-alpha.2-r1-market.1` tag and pins `dshmarket@1.66.9`; it does not replace the default DSH tag or `latest`. It is an optional community integration, not a DeepSeek component, and neither DeepSeek nor this project audits or endorses catalog entries.
 
 ![Light-theme community plugin market in the optional market image](assets/plugin-market-webui.png)
 
-_Captured from the optional market image (2026-11-13, DSH `0.2.2-rc.3`, `dshmarket@1.66.9`); this page is absent from the default image. Catalog entries and compatibility indicators change over time. This screenshot shows browsing only; none of the displayed plugins were installed._
+_Captured from the optional market image (2026-11-23, DSH `0.2.3-alpha.2`, `dshmarket@1.66.9`); this page is absent from the default image. Catalog entries and compatibility indicators change over time. This screenshot shows browsing only; none of the displayed plugins were installed._
 
 The market package itself is pinned and copied at build time. Plugins installed through it and the pnpm store persist in the `dsh-home` volume. Installation needs container egress to npm/GitHub, and third-party build scripts should remain blocked until separately reviewed and approved. One-click market restart is disabled; apply lifecycle changes with `docker compose restart` or a Kubernetes rollout.
 
@@ -373,7 +379,7 @@ make market-build
 make market-smoke
 ```
 
-Helm continues to default to the official-DSH image; it uses the market variant only when you explicitly pass `--set image.tag=0.2.2-rc.3-r1-market.1`.
+Helm continues to default to the official-DSH image; it uses the market variant only when you explicitly pass `--set image.tag=0.2.3-alpha.2-r1-market.1`.
 
 A reused `dsh-home` previously managed by another pnpm major can fail installation with `ERR_PNPM_UNEXPECTED_STORE`. Stop DSH and run the explicit one-time migration:
 
@@ -404,7 +410,7 @@ docker compose down
 Build:
 
 ```bash
-docker build -t runzhliu/deepseek-harness:0.2.2-rc.3-r1 .
+docker build -t runzhliu/deepseek-harness:0.2.3-alpha.2-r1 .
 ```
 
 Run the Web UI:
@@ -418,7 +424,7 @@ docker run --rm \
   --shm-size 1g \
   --mount type=volume,src=dsh-home,dst=/home/node/.dsh \
   --mount type=bind,src="$PWD",dst=/workspace \
-  runzhliu/deepseek-harness:0.2.2-rc.3-r1
+  runzhliu/deepseek-harness:0.2.3-alpha.2-r1
 ```
 
 The foreground command prints the tokenized startup URL; open that exact URL. Do not shorten the publication to `-p 3080:3080`, and do not place this service behind a public Ingress: this configuration does not enable Web TLS, and noVNC on 6080 has no authentication.
@@ -432,7 +438,7 @@ docker run --rm \
   --env DEEPSEEK_API_KEY \
   --mount type=volume,src=dsh-home,dst=/home/node/.dsh \
   --mount type=bind,src="$PWD",dst=/workspace \
-  runzhliu/deepseek-harness:0.2.2-rc.3-r1 \
+  runzhliu/deepseek-harness:0.2.3-alpha.2-r1 \
   --profile headless "summarize this repository"
 ```
 
@@ -449,7 +455,7 @@ helm upgrade --install deepseek-harness charts/deepseek-harness \
   --namespace deepseek-harness \
   --create-namespace \
   --set image.repository=runzhliu/deepseek-harness \
-  --set image.tag=0.2.2-rc.3-r1
+  --set image.tag=0.2.3-alpha.2-r1
 ```
 
 Kind or Minikube can pull the default `runzhliu/deepseek-harness` image directly, or you can load a local image under the same name first.
@@ -479,21 +485,21 @@ Set `workspace.existingClaim` to mount a persistent workspace PVC. Without it, `
 
 ## Upgrade the DSH version
 
-DSH `0.2.2-rc.3` requires Node.js **24.9 or newer**. When upgrading from alpha.2, back up the profile, then remove `@deepseek-ai/dsh-experimental-tool-worktree` from `package.json` → `dsh.profile.bundles` if it was manually enabled. Its entry is now part of upstream change requests and worktrees; model and credential settings do not need to be reset.
+Back up the DSH data volume before upgrading to 0.2.3 and check custom plugins against the new authentication and tool APIs. The image uses Node.js 24.22.3. Restore the pre-upgrade volume when rolling back.
 
 The build argument pins the package:
 
 ```bash
 docker build \
-  --build-arg DSH_VERSION=0.2.2-rc.3 \
-  --build-arg IMAGE_VERSION=0.2.2-rc.3-r1 \
-  -t runzhliu/deepseek-harness:0.2.2-rc.3-r1 .
+  --build-arg DSH_VERSION=0.2.3-alpha.2 \
+  --build-arg IMAGE_VERSION=0.2.3-alpha.2-r1 \
+  -t runzhliu/deepseek-harness:0.2.3-alpha.2-r1 .
 ```
 
 Compose keeps the upstream version and immutable container revision separate:
 
 ```bash
-DSH_VERSION=0.2.2-rc.3 DSH_IMAGE_VERSION=0.2.2-rc.3-r1 docker compose build --pull
+DSH_VERSION=0.2.3-alpha.2 DSH_IMAGE_VERSION=0.2.3-alpha.2-r1 docker compose build --pull
 ```
 
 Maintainers can run `make push` to build and publish the `linux/amd64` and `linux/arm64` manifests under the same immutable revision. The target refuses to overwrite an existing tag and does not create a `latest` tag.
@@ -521,9 +527,9 @@ See [SECURITY.md](SECURITY.md) before changing any network or privilege setting.
 Run at least these checks for every DSH upgrade:
 
 ```bash
-docker run --rm runzhliu/deepseek-harness:0.2.2-rc.3-r1 --version
+docker run --rm runzhliu/deepseek-harness:0.2.3-alpha.2-r1 --version
 
-docker run --rm --entrypoint dsh runzhliu/deepseek-harness:0.2.2-rc.3-r1 \
+docker run --rm --entrypoint dsh runzhliu/deepseek-harness:0.2.3-alpha.2-r1 \
   web --patch /opt/deepseek-harness/web.cordis.patch.yml --dump-config
 
 docker compose up -d
@@ -571,7 +577,8 @@ The last command must print `/workspace`. An `EACCES` under `/workspace` instead
 | `plugins/dsh-browser-desktop/` | Independently publishable DSH browser desktop bundle |
 | `charts/deepseek-harness/` | StatefulSet, PVC, headless Service, and NetworkPolicy |
 | `scripts/smoke.sh` | CLI, config, native PTY, and HTTP startup checks |
-| `scripts/bwrap-smoke.sh` | Bubblewrap workspace-write and outside-boundary denial checks |
+| `scripts/bwrap-smoke.sh` | Bubblewrap workspace-write, outside-boundary denial, and persistent `TMPDIR` checks |
+| `scripts/bwrap-bash-env` | `BASH_ENV` script that gives each tool call a persistent per-workspace `TMPDIR` |
 | `scripts/lan-smoke.sh` | LAN gateway TLS, authentication, Origin, noVNC, and port-boundary checks |
 | `scripts/podman-smoke.sh` | Rootless user mapping, persistence, Web/noVNC, and port-boundary checks |
 | `.github/workflows/ci.yml` | Compose/Helm validation and two-platform image smoke tests |

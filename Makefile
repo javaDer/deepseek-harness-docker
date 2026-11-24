@@ -1,8 +1,8 @@
 IMAGE ?= docker.io/runzhliu/deepseek-harness
 GHCR_IMAGE ?= ghcr.io/runzhliu/deepseek-harness
-DSH_VERSION ?= 0.2.2-rc.3
+DSH_VERSION ?= 0.2.3-alpha.2
 IMAGE_VERSION ?= $(DSH_VERSION)-r1
-NODE_IMAGE ?= docker.io/library/node:24-trixie
+NODE_IMAGE ?= docker.io/library/node:24.22.3-trixie
 PNPM_VERSION ?= 10.15.1
 DSH_MARKET_VERSION ?= 1.66.9
 MARKET_IMAGE_VERSION ?= $(IMAGE_VERSION)-market.1
@@ -11,7 +11,7 @@ SUPERAGENT_IMAGE_VERSION ?= $(IMAGE_VERSION)-superagent.1
 SUPERAGENT_IMAGE_REPOSITORY ?= localhost/dsh-superagent
 JDK8_IMAGE ?= docker.io/library/maven:3.6.3-jdk-8
 JDK21_IMAGE ?= docker.io/library/maven:3.9.11-eclipse-temurin-21@sha256:6fdc855a6ed81d288ca7ca37ac6ff5e9308b612485c0801d70b25a858c83d237
-BROWSER_PLUGIN_VERSION ?= 0.1.6
+BROWSER_PLUGIN_VERSION ?= 0.1.7
 BWRAP_IMAGE_VERSION ?= $(IMAGE_VERSION)-bwrap.1
 UNGOOGLED_CHROMIUM_VERSION ?= 152.0.7977.82-1
 UNGOOGLED_CHROMIUM_AMD64_SHA256 ?= 2c6e464e030f87145e42553c5aa539f6e62163ce677d3eace3c51b4fcbd5e347
@@ -174,6 +174,7 @@ plugin-check:
 	bash -n scripts/check-upstream-dsh.sh
 	bash -n scripts/check-version-consistency.sh
 	bash -n scripts/bwrap-smoke.sh
+	bash -n scripts/bwrap-bash-env
 	bash -n scripts/lan-smoke.sh
 	bash -n scripts/podman-smoke.sh
 	bash -n scripts/smoke.sh
