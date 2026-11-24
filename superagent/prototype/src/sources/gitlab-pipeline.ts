@@ -73,7 +73,10 @@ export function pipelineTrigger(facts: PipelineFacts, groupId: string | undefine
   return {
     id: pipelineTriggerId(facts.projectId, facts.sha, intent), source: 'gitlab', threads: [{ source: 'gitlab', id: pipelineThread(facts.projectId, facts.ref) }],
     actor: { source: 'gitlab', id: '' }, human: false, at: new Date().toISOString(), url: facts.url,
-    text: [`GitLab full pipeline ${facts.pipelineId} of ${projectName} failed on ${facts.ref} at ${facts.sha}.`,
+    // Eval and the worker see this text, not `meta`, so it states the intent: identical wording sent every triage to the fix rule.
+    text: [intent === 'triage'
+      ? `GitLab pipeline ${facts.pipelineId} of ${projectName} failed on ${facts.ref} at ${facts.sha}. Intent: triage (summarize into a ci-failure Issue; do not repair).`
+      : `GitLab full pipeline ${facts.pipelineId} of ${projectName} failed on ${facts.ref} at ${facts.sha}. Intent: fix.`,
       ...facts.mr ? [`It ran for merge request !${facts.mr.iid} (${facts.mr.source} → ${facts.mr.target}): ${facts.mr.title}`] : [], jobs].join('\n'),
     ...groupId ? { channel: { source: 'tuitui', thread: `tuitui:${groupId}`, address: { groupId } } } : {},
     // `intent` tells the Policy rules whether the project wants the failure repaired or only summarized into an Issue.

@@ -271,6 +271,9 @@ describe('GitLab pipeline failures summarized into an Issue', () => {
     const trigger = store.triggers.get(pipelineTriggerId('44', 'abc123', 'triage'))!
     expect(trigger).toMatchObject({ source: 'gitlab', human: false, meta: { projectId: '44', pipelineId: '900', intent: 'triage', groupId: 'g9' } })
     expect(trigger.meta).not.toHaveProperty('category')
+    // Eval sees the text, not meta: it must say "summarize, don't repair", never read like a full-pipeline fix request.
+    expect(trigger.text).toContain('Intent: triage')
+    expect(trigger.text).not.toContain('full pipeline')
     expect(store.triggers.disposition(trigger.id)?.filtered).toBeUndefined()
     // A redelivered event, and the same commit's second pipeline, stay one Trigger.
     await hook(gitlab, 'iss-1', body({ ref: 'feature/x' })); await hook(gitlab, 'iss-2', body({ id: 901, ref: 'feature/x' }))
