@@ -2,6 +2,26 @@
 
 All notable changes to this project are documented here.
 
+## 0.1.35 - 2026-11-29
+
+- Package DSH and Browser Use 0.2.3-alpha.3 across the five image variants. The Web client now uses React 19 and includes a Connectors tab for MCP servers.
+- Ship persistent shell temporary files in the Bubblewrap variant ([#49](https://github.com/runzhliu/deepseek-harness-docker/pull/49)).
+
+## 0.1.34 - 2026-11-23
+
+- Upgrade the five image variants and Helm chart to DSH 0.2.3-alpha.2 on Node.js 24.22.3.
+- Adapt the browser desktop, Super Agent and Alertmanager integrations to authenticated Web routes.
+
+## 0.1.33 - 2026-11-19
+
+- Update all five container variants and the Helm chart to DSH `0.2.2-rc.5` with matching Browser Use packages.
+- DeepSeek models now use server-side search with no per-search charge. Other models default to the DeepSeek Search API.
+
+## 0.1.32 - 2026-11-18
+
+- Package DSH and the official Browser Use packages at `0.2.2-rc.4` across all five image variants. The Helm chart now defaults to the matching container revision.
+- The runtime handles unexpected model responses more reliably. Upstream also fixed LiveShare creation in the desktop app.
+
 ## 0.1.31 - 2026-11-13
 
 - Upgrade DSH and official Browser Use packages to `0.2.2-rc.3`, with immutable images and Helm chart `0.1.31`.
@@ -18,6 +38,8 @@ All notable changes to this project are documented here.
 - Retain the optional Super Agent, market, browser and sandbox variants, with the 0.2.2 migration guidance.
 
 ## Unreleased
+
+- Bubblewrap variant: give the agent's shell a persistent per-workspace `TMPDIR` (`<session workspace>/.tmp`) through `BASH_ENV`, so scratch files survive between tool calls. The writability probe uses a fresh file of its own, so a named pipe in `.tmp` cannot block shell startup.
 
 ## 0.1.28 - 2026-11-03
 
