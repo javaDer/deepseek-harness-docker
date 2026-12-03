@@ -1,3 +1,5 @@
+0
+0
 --- a/package.json
 +++ b/package.json
 @@ -52,7 +52,7 @@
@@ -9,32 +11,36 @@
    },
    "packageManager": "pnpm@11.7.0",
    "dependencies": {
---- a/src/index.ts
-+++ b/src/index.ts
-@@ -5,7 +5,7 @@
- import { Config, machineOf, type DeploymentConfig } from './deployment.ts'
-
- export const name = 'dsh-superagent'
--export const inject = ['agents', 'sessionController', 'sessionPersistence', 'workspaceRegistry', 'permissionPresets', 'tools', 'systemPrompt', 'skills', 'webServer', 'llm', 'subprocess']
-+export const inject = ['agents', 'sessionController', 'sessionPersistence', 'workspaceRegistry', 'permissionPresets', 'tools', 'systemPrompt', 'skills', 'webServer', 'connection', 'llm', 'subprocess']
- export { Config }
- export async function apply(ctx: Context, config: DeploymentConfig): Promise<void> {
-   const machine = machineOf(config)
+0
+0
 --- a/src/app/http.ts
 +++ b/src/app/http.ts
-@@ -74,7 +74,10 @@ function json(res: ServerResponse, status: number, value: unknown): void {
+@@ -74,8 +74,22 @@ function json(res: ServerResponse, status: number, value: unknown): void {
  }
  export function sameOrigin(req: Pick<IncomingMessage, 'headers'>, port: number): boolean {
    const host = req.headers.host
 -  if (host !== `127.0.0.1:${port}` && host !== `localhost:${port}`) return false
+-  return req.headers['x-orchestrator-request'] === '1' && (req.headers.origin === undefined || req.headers.origin === `http://${host}`)
 +  // Container publishing may use a different, explicitly configured loopback port.
 +  const published = process.env.DSH_SUPERAGENT_PUBLIC_PORT
 +  const ports = [port, ...(published && /^[1-9]\d{0,4}$/.test(published) && Number(published) <= 65535 ? [Number(published)] : [])]
-+  if (!ports.some(value => host === `127.0.0.1:${value}` || host === `localhost:${value}`)) return false
-   return req.headers['x-orchestrator-request'] === '1' && (req.headers.origin === undefined || req.headers.origin === `http://${host}`)
++  const marker = req.headers['x-orchestrator-request'] === '1'
++  if (!marker || typeof host !== 'string') return false
++  const loopback = ports.some(value => host === `127.0.0.1:${value}` || host === `localhost:${value}`)
++  if (loopback) return req.headers.origin === undefined || req.headers.origin === `http://${host}`
++  // Optional public origin is exact, HTTPS-only, and never a pattern. It also
++  // binds Host to the origin authority; no forwarded headers are trusted here.
++  const configured = process.env.DSH_SUPERAGENT_TRUSTED_ORIGIN
++  if (!configured || !/^https:\/\/[^*\s/]+$/.test(configured)) return false
++  let trusted: URL
++  try { trusted = new URL(configured); if (trusted.pathname !== '/' || trusted.search || trusted.hash || trusted.username || trusted.password) return false } catch { return false }
++  // Browser same-origin GET requests may omit Origin; Host plus the signed
++  // DSH session and request marker still protect this management route.
++  return host === trusted.host && (req.headers.origin === undefined || req.headers.origin === configured)
  }
  /** Maps errors to HTTP status codes and structured payloads that the panel localizes in the interface language. */
-@@ -231,10 +234,19 @@ export function registerHttp(ctx: Context, runtime: HttpHost): () => void {
+ function failure(error: unknown): [number, Record<string, unknown>] {
+@@ -231,10 +245,19 @@ export function registerHttp(ctx: Context, runtime: HttpHost): () => void {
    if (ctx.webServer.host !== '127.0.0.1') throw new Error('Orchestrator management requires a loopback Web server')
    const table = routes(runtime)
    const disposers = [
@@ -55,9 +61,37 @@
        try {
          await runtime.ready
          const route = match(table, req.method ?? 'GET', url.pathname.slice('/orchestrator/api/'.length).split('/'))
+0
+0
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -5,7 +5,7 @@ import { Runtime } from './app/runtime.ts'
+ import { Config, machineOf, type DeploymentConfig } from './deployment.ts'
+ 
+ export const name = 'dsh-superagent'
+-export const inject = ['agents', 'sessionController', 'sessionPersistence', 'workspaceRegistry', 'permissionPresets', 'tools', 'systemPrompt', 'skills', 'webServer', 'llm', 'subprocess']
++export const inject = ['agents', 'sessionController', 'sessionPersistence', 'workspaceRegistry', 'permissionPresets', 'tools', 'systemPrompt', 'skills', 'webServer', 'connection', 'llm', 'subprocess']
+ export { Config }
+ export async function apply(ctx: Context, config: DeploymentConfig): Promise<void> {
+   const machine = machineOf(config)
+0
+0
+--- a/tests/fixtures/host.ts
++++ b/tests/fixtures/host.ts
+@@ -238,7 +238,7 @@ export async function startRuntime(seed?: (store: Store) => void) {
+   const webServer = { host: '127.0.0.1', port: 3082, register: (route: { handler: HttpHandler }) => { http = route.handler; return () => {} } }
+   const jobs = jobRegistry(id => agents.get(id))
+   const subagents = subagentRuntime(agents)
+-  const services = { agents, llm: { resolveCallConfig: vi.fn(async (value: unknown) => value) }, sessionController: controller,
++  const services = { connection: { requestRejection: () => undefined }, agents, llm: { resolveCallConfig: vi.fn(async (value: unknown) => value) }, sessionController: controller,
+     sessionPersistence: persistence, workspaceRegistry: { create: async (cwd: string) => ({ id: cwd }) }, permissionPresets: { set: () => {} }, subprocess, webServer,
+     jobs: jobs.service, subagents: subagents.service }
+   const ctx = new Context()
+0
+0
 --- a/tests/http.spec.ts
 +++ b/tests/http.spec.ts
-@@ -10,9 +10,9 @@
+@@ -10,9 +10,9 @@ import { SetupError } from '../src/setup.ts'
  type Handler = (req: unknown, res: unknown) => Promise<void>
  type Headers = Record<string, string | undefined>
  /** Mount management HTTP routes on a fake web server and return a request helper that includes default panel headers. */
@@ -69,7 +103,7 @@
    registerHttp(ctx as never, { ready: Promise.resolve(), ...runtime } as unknown as HttpHost)
    return async (method: string, path: string, body?: unknown, headers: Headers = {}) => {
      let status = 0, text = ''
-@@ -96,3 +96,31 @@
+@@ -96,3 +96,31 @@ it('answers a prompt save that lost a race with 409, and a settings body over 12
      body: { error: `Request exceeds ${128 * 1024} bytes` } })
    expect(saves).toEqual([])
  })
@@ -101,9 +135,37 @@
 +    expect(await call('POST', 'executor/resume')).toMatchObject({ status })
 +  }
 +})
+0
+0
+--- a/tests/model-surface.spec.ts
++++ b/tests/model-surface.spec.ts
+@@ -130,7 +130,7 @@ async function start() {
+   const resolveAgent = async (id: string) => agents.has(id) ? { agent: agents.get(id) } : { error: { code: 'session/not-found' } }
+   const ctx = new Context()
+   const history = { read: async () => ({ events: [] }), [Symbol.asyncDispose]: async () => {} }
+-  const services = { agents, llm: { resolveCallConfig: async (value: unknown) => value },
++  const services = { connection: { requestRejection: () => undefined }, agents, llm: { resolveCallConfig: async (value: unknown) => value },
+     workspaceRegistry: { create: async (cwd: string) => ({ id: cwd }) },
+     sessionController: { create, resolveAgent, selectModel: async () => {}, rename: async () => {}, inspect: async () => ({ events: [] }) },
+     sessionPersistence: { flush: async () => {}, open: async () => history }, permissionPresets: { set: () => {} }, subprocess,
+0
+0
+--- a/tests/runtime.spec.ts
++++ b/tests/runtime.spec.ts
+@@ -203,7 +203,7 @@ beforeEach(async () => {
+     inspect: vi.fn(async () => ({ events: [] })),
+   }
+   jobs = jobRegistry()
+-  services = { agents, llm: { resolveCallConfig: vi.fn(async value => value) }, sessionController: controller, sessionPersistence: { flush: vi.fn(async () => {}), open: vi.fn(async () => ({ read: async () => ({ events: [] }), [Symbol.asyncDispose]: async () => {} })) }, workspaceRegistry: { create: async (cwd: string) => ({ id: cwd }) }, permissionPresets: { set: () => {} }, subprocess, webServer: { host: '127.0.0.1', port: 3082, register: (route: { handler: HttpHandler }) => { http = route.handler; return () => {} } }, jobs: jobs.service }
++  services = { connection: { requestRejection: () => undefined }, agents, llm: { resolveCallConfig: vi.fn(async value => value) }, sessionController: controller, sessionPersistence: { flush: vi.fn(async () => {}), open: vi.fn(async () => ({ read: async () => ({ events: [] }), [Symbol.asyncDispose]: async () => {} })) }, workspaceRegistry: { create: async (cwd: string) => ({ id: cwd }) }, permissionPresets: { set: () => {} }, subprocess, webServer: { host: '127.0.0.1', port: 3082, register: (route: { handler: HttpHandler }) => { http = route.handler; return () => {} } }, jobs: jobs.service }
+   for (const [name, service] of Object.entries(services)) ctx.reflect.provide(name, service)
+   for (const cli of [AGENT(), OTHER(), BOT()]) writeFileSync(cli, '#!/bin/sh\n', { mode: 0o755 })
+   const store = new Store(join(directory, 'orchestrator.sqlite')); seed(store); store.close()
+0
+0
 --- a/tests/sources.spec.ts
 +++ b/tests/sources.spec.ts
-@@ -1089,12 +1089,15 @@
+@@ -1089,12 +1089,15 @@ describe('feishu event consumer', () => {
    it('takes in the event lines it reads, records each chat as direct or not, and reports a malformed line without stopping', async () => {
      writeFileSync(join(dir, 'events'), [event('om_1', 'oc_group', 'group'), event('om_2', 'oc_dm', 'p2p'), 'not json',
        event('om_3', 'oc_group', 'group')].join('\n') + '\n')
@@ -121,36 +183,3 @@
      controller.abort(); await running; store.close()
    }, 20_000)
    it('drops the events it reads once the Source is off', async () => {
---- a/tests/runtime.spec.ts
-+++ b/tests/runtime.spec.ts
-@@ -203,7 +203,7 @@
-     inspect: vi.fn(async () => ({ events: [] })),
-   }
-   jobs = jobRegistry()
--  services = { agents, llm: { resolveCallConfig: vi.fn(async value => value) }, sessionController: controller, sessionPersistence: { flush: vi.fn(async () => {}), open: vi.fn(async () => ({ read: async () => ({ events: [] }), [Symbol.asyncDispose]: async () => {} })) }, workspaceRegistry: { create: async (cwd: string) => ({ id: cwd }) }, permissionPresets: { set: () => {} }, subprocess, webServer: { host: '127.0.0.1', port: 3082, register: (route: { handler: HttpHandler }) => { http = route.handler; return () => {} } }, jobs: jobs.service }
-+  services = { connection: { requestRejection: () => undefined }, agents, llm: { resolveCallConfig: vi.fn(async value => value) }, sessionController: controller, sessionPersistence: { flush: vi.fn(async () => {}), open: vi.fn(async () => ({ read: async () => ({ events: [] }), [Symbol.asyncDispose]: async () => {} })) }, workspaceRegistry: { create: async (cwd: string) => ({ id: cwd }) }, permissionPresets: { set: () => {} }, subprocess, webServer: { host: '127.0.0.1', port: 3082, register: (route: { handler: HttpHandler }) => { http = route.handler; return () => {} } }, jobs: jobs.service }
-   for (const [name, service] of Object.entries(services)) ctx.reflect.provide(name, service)
-   for (const cli of [AGENT(), OTHER(), BOT()]) writeFileSync(cli, '#!/bin/sh\n', { mode: 0o755 })
-   const store = new Store(join(directory, 'orchestrator.sqlite')); seed(store); store.close()
---- a/tests/fixtures/host.ts
-+++ b/tests/fixtures/host.ts
-@@ -238,7 +238,7 @@
-   const webServer = { host: '127.0.0.1', port: 3082, register: (route: { handler: HttpHandler }) => { http = route.handler; return () => {} } }
-   const jobs = jobRegistry(id => agents.get(id))
-   const subagents = subagentRuntime(agents)
--  const services = { agents, llm: { resolveCallConfig: vi.fn(async (value: unknown) => value) }, sessionController: controller,
-+  const services = { connection: { requestRejection: () => undefined }, agents, llm: { resolveCallConfig: vi.fn(async (value: unknown) => value) }, sessionController: controller,
-     sessionPersistence: persistence, workspaceRegistry: { create: async (cwd: string) => ({ id: cwd }) }, permissionPresets: { set: () => {} }, subprocess, webServer,
-     jobs: jobs.service, subagents: subagents.service }
-   const ctx = new Context()
---- a/tests/model-surface.spec.ts
-+++ b/tests/model-surface.spec.ts
-@@ -130,7 +130,7 @@
-   const resolveAgent = async (id: string) => agents.has(id) ? { agent: agents.get(id) } : { error: { code: 'session/not-found' } }
-   const ctx = new Context()
-   const history = { read: async () => ({ events: [] }), [Symbol.asyncDispose]: async () => {} }
--  const services = { agents, llm: { resolveCallConfig: async (value: unknown) => value },
-+  const services = { connection: { requestRejection: () => undefined }, agents, llm: { resolveCallConfig: async (value: unknown) => value },
-     workspaceRegistry: { create: async (cwd: string) => ({ id: cwd }) },
-     sessionController: { create, resolveAgent, selectModel: async () => {}, rename: async () => {}, inspect: async () => ({ events: [] }) },
-     sessionPersistence: { flush: async () => {}, open: async () => history }, permissionPresets: { set: () => {} }, subprocess,
