@@ -1,6 +1,6 @@
 image:
   repository: docker.io/runzhliu/deepseek-harness
-  tag: 0.2.3-alpha.3-r1
+  tag: 0.3.0-rc.2-r1
   pullPolicy: IfNotPresent
   pullSecrets: []
 
@@ -36,6 +36,8 @@ extraEnvFrom: []
 
 args:
   - web
+  - --patch
+  - /opt/deepseek-harness/plugins/dsh-always-on/cordis.patch.yml
   - --patch
   - /opt/deepseek-harness/web.cordis.patch.yml
   - --no-open

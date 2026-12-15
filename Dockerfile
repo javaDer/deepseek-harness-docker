@@ -3,7 +3,7 @@
 ARG NODE_IMAGE=docker.io/library/node:24.22.3-trixie
 FROM ${NODE_IMAGE} AS installer
 
-ARG DSH_VERSION=0.2.3-alpha.3
+ARG DSH_VERSION=0.3.0-rc.2
 ARG PNPM_VERSION=10.15.1
 
 # node-pty publishes prebuilds for only some Linux architectures. Keep the
@@ -44,10 +44,41 @@ RUN mkdir -p /opt/dsh-browser-use \
     && test "$(node -p 'require("/opt/dsh-browser-use/node_modules/@deepseek-ai/dsh-experimental-browser-use-playwright-mcp/package.json").version')" = "${DSH_VERSION}" \
     && npm cache clean --force
 
+# Optional container file bridge (download, upload, edit and manage workspace
+# files from the browser). Like Browser Use, it is resolved outside DSH's
+# package prefix. The tarball is the pinned npm release, verified by SHA-256;
+# its scripts never run, and it must bring no runtime dependency of its own.
+# It stays off unless DSH_ALWAYS_ON=1 (see the runtime stage).
+ARG DSH_ALWAYS_ON_VERSION=0.9.0
+ARG DSH_ALWAYS_ON_SHA256=96afcfa73b83f6537883769bc59407f5a13505a57ef557281897fbe82c350788
+RUN mkdir -p /opt/dsh-always-on \
+    && npm pack --pack-destination /tmp "@louisremi/dsh-always-on@${DSH_ALWAYS_ON_VERSION}" \
+    && printf '%s  %s\n' "${DSH_ALWAYS_ON_SHA256}" "/tmp/louisremi-dsh-always-on-${DSH_ALWAYS_ON_VERSION}.tgz" \
+      | sha256sum --check --strict - \
+    && tar --extract --gzip \
+      --file "/tmp/louisremi-dsh-always-on-${DSH_ALWAYS_ON_VERSION}.tgz" \
+      --strip-components=1 \
+      --directory /opt/dsh-always-on \
+    && npm install \
+      --prefix /opt/dsh-always-on \
+      --package-lock=false \
+      --omit=dev \
+      --no-audit \
+      --no-fund \
+      --ignore-scripts \
+    && test "$(node -p 'require("/opt/dsh-always-on/package.json").version')" = "${DSH_ALWAYS_ON_VERSION}" \
+    && test "$(node -p 'Object.keys(require("/opt/dsh-always-on/package.json").dependencies ?? {}).length')" = 0 \
+    && test ! -e /opt/dsh-always-on/node_modules \
+    && test -f /opt/dsh-always-on/dist/index.js \
+    && test -f /opt/dsh-always-on/cordis.patch.yml \
+    && rm -f "/tmp/louisremi-dsh-always-on-${DSH_ALWAYS_ON_VERSION}.tgz" \
+    && npm cache clean --force
+
 FROM ${NODE_IMAGE}
 
 ARG NODE_IMAGE
-ARG DSH_VERSION=0.2.3-alpha.3
+ARG DSH_VERSION=0.3.0-rc.2
+ARG DSH_ALWAYS_ON_VERSION=0.9.0
 ARG PNPM_VERSION=10.15.1
 ARG CHROMIUM_FLAVOR=debian
 ARG UNGOOGLED_CHROMIUM_VERSION=152.0.7977.82-1
@@ -163,6 +194,43 @@ RUN if [ "${CHROMIUM_FLAVOR}" = ungoogled ]; then \
       rm -rf /var/lib/apt/lists/*; \
       ! ldd /opt/ungoogled-chromium/chrome | grep -F 'not found'; \
     fi
+
+# Bundle the official GitHub and GitLab CLIs for DSH's built-in PR/MR review
+# providers. Both are checksum-verified static binaries for amd64 and arm64.
+ARG GH_VERSION=2.106.1
+ARG GH_AMD64_SHA256=1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d
+ARG GH_ARM64_SHA256=b661012cb007e5bb27ddc95946c1a4280d266f93af0c99cae7623b7480b72024
+ARG GLAB_VERSION=1.135.0
+ARG GLAB_AMD64_SHA256=45d86ac243d76370c5c9e0bcd7766e4fe3096b842a871acf0736d94c8a9a6536
+ARG GLAB_ARM64_SHA256=00420e2354523f5e587e45ee3b396a545d4cca3ab9f1c04b35b2ef5117c271e9
+RUN set -eux; \
+    case "${TARGETARCH}" in \
+      amd64) \
+        gh_sha256="${GH_AMD64_SHA256}"; \
+        glab_sha256="${GLAB_AMD64_SHA256}"; \
+        ;; \
+      arm64) \
+        gh_sha256="${GH_ARM64_SHA256}"; \
+        glab_sha256="${GLAB_ARM64_SHA256}"; \
+        ;; \
+      *) echo "unsupported architecture for gh/glab: ${TARGETARCH}" >&2; exit 1 ;; \
+    esac; \
+    curl --fail --location --retry 3 --output /tmp/gh.tar.gz \
+      "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_linux_${TARGETARCH}.tar.gz"; \
+    printf '%s  %s\n' "${gh_sha256}" /tmp/gh.tar.gz | sha256sum --check --strict -; \
+    install -d -m 0755 /usr/local/libexec/deepseek-harness; \
+    tar --extract --gzip --file /tmp/gh.tar.gz --directory /tmp "gh_${GH_VERSION}_linux_${TARGETARCH}/bin/gh"; \
+    install -m 0755 "/tmp/gh_${GH_VERSION}_linux_${TARGETARCH}/bin/gh" /usr/local/libexec/deepseek-harness/gh; \
+    rm -rf /tmp/gh.tar.gz "/tmp/gh_${GH_VERSION}_linux_${TARGETARCH}"; \
+    curl --fail --location --retry 3 --output /tmp/glab.tar.gz \
+      "https://gitlab.com/gitlab-org/cli/-/releases/v${GLAB_VERSION}/downloads/glab_${GLAB_VERSION}_linux_${TARGETARCH}.tar.gz"; \
+    printf '%s  %s\n' "${glab_sha256}" /tmp/glab.tar.gz | sha256sum --check --strict -; \
+    mkdir -p /tmp/glab-unpack; \
+    tar --extract --gzip --file /tmp/glab.tar.gz --directory /tmp/glab-unpack bin/glab; \
+    install -m 0755 /tmp/glab-unpack/bin/glab /usr/local/libexec/deepseek-harness/glab; \
+    rm -rf /tmp/glab.tar.gz /tmp/glab-unpack; \
+    /usr/local/libexec/deepseek-harness/gh --version | grep -F "gh version ${GH_VERSION}"; \
+    /usr/local/libexec/deepseek-harness/glab --version | grep -F "glab ${GLAB_VERSION}"
 
 # Keep the distro-provided root for backward-compatible direct links, while
 # giving the embedded client an immutable path. This prevents a browser from
@@ -287,22 +355,30 @@ RUN chmod 0755 /usr/local/bin/wslpath /usr/local/bin/powershell.exe /usr/local/b
 COPY --from=installer /usr/local/lib/node_modules/@deepseek-ai/dsh /usr/local/lib/node_modules/@deepseek-ai/dsh
 COPY --from=installer /usr/local/lib/node_modules/pnpm /usr/local/lib/node_modules/pnpm
 COPY --from=installer /opt/dsh-browser-use/node_modules/. /usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/
+COPY --from=installer /opt/dsh-always-on /opt/deepseek-harness/plugins/dsh-always-on
 COPY scripts/chromium-docker /usr/local/bin/chromium-docker
 COPY scripts/dsh-container /usr/local/bin/dsh
+COPY scripts/gh-container /usr/local/bin/gh
+COPY scripts/glab-container /usr/local/bin/glab
 COPY scripts/deepseek-harness-entrypoint /usr/local/bin/deepseek-harness-entrypoint
 COPY scripts/dsh-web-relay.cjs /opt/deepseek-harness/dsh-web-relay.cjs
 COPY plugins/dsh-browser-desktop /opt/deepseek-harness/plugins/dsh-browser-desktop
 
 RUN chmod 0755 /usr/local/bin/chromium-docker \
         /usr/local/bin/dsh \
+        /usr/local/bin/gh \
+        /usr/local/bin/glab \
         /usr/local/bin/deepseek-harness-entrypoint \
     && mkdir -p \
       /usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@runzhliu \
       /opt/deepseek-harness/plugins/dsh-browser-desktop/node_modules/@deepseek-ai \
+      /opt/deepseek-harness/plugins/dsh-always-on/node_modules/@deepseek-ai \
     && ln -s /opt/deepseek-harness/plugins/dsh-browser-desktop \
       /usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@runzhliu/dsh-browser-desktop \
     && ln -s /usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/schemastery \
       /opt/deepseek-harness/plugins/dsh-browser-desktop/node_modules/@deepseek-ai/schemastery \
+    && ln -s /usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/schemastery \
+      /opt/deepseek-harness/plugins/dsh-always-on/node_modules/@deepseek-ai/schemastery \
     && ln -s ../lib/node_modules/pnpm/bin/pnpm.cjs /usr/local/bin/pnpm \
     && ln -s ../lib/node_modules/pnpm/bin/pnpx.cjs /usr/local/bin/pnpx \
     && ln -s chromium-docker /usr/local/bin/chrome \
@@ -312,10 +388,14 @@ RUN chmod 0755 /usr/local/bin/chromium-docker \
       ln -s vnc.html /usr/share/novnc/index.html; \
     fi \
     && test "$(dsh --version)" = "${DSH_VERSION}" \
+    && gh --version | grep -F "gh version ${GH_VERSION}" \
+    && glab --version | grep -F "glab ${GLAB_VERSION}" \
     && test "$(pnpm --version)" = "${PNPM_VERSION}" \
     && test "$(node -p 'require("/usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-browser-use/package.json").version')" = "${DSH_VERSION}" \
     && test "$(node -p 'require("/usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-experimental-browser-use-playwright-mcp/package.json").version')" = "${DSH_VERSION}" \
     && node -e "Promise.all([import('/usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-browser-use/lib/index.js'), import('/usr/local/lib/node_modules/@deepseek-ai/dsh/node_modules/@deepseek-ai/dsh-experimental-browser-use-playwright-mcp/lib/index.js')])" \
+    && test "$(node -p 'require("/opt/deepseek-harness/plugins/dsh-always-on/package.json").version')" = "${DSH_ALWAYS_ON_VERSION}" \
+    && node -e "import('/opt/deepseek-harness/plugins/dsh-always-on/dist/index.js').then(m => { if (typeof m.apply !== 'function' || typeof m.Config !== 'function') process.exit(1) })" \
     && chromium-docker --version
 
 ENV DSH_HOME=/home/node/.dsh \
@@ -332,7 +412,15 @@ ENV DSH_HOME=/home/node/.dsh \
     PUPPETEER_EXECUTABLE_PATH=/usr/local/bin/chromium-docker \
     XDG_CACHE_HOME=/tmp/.cache \
     XDG_CONFIG_HOME=/tmp/.config \
-    XDG_DATA_HOME=/tmp/.local/share
+    XDG_DATA_HOME=/tmp/.local/share \
+    GH_CONFIG_DIR=/home/node/.dsh/gh \
+    GLAB_CONFIG_DIR=/home/node/.dsh/glab-cli
+
+# The file bridge's own patch is always composed (see CMD), but its plugin
+# reads this switch at startup: 0 keeps the plugin off and DSH's native-open
+# settings stock. Set DSH_ALWAYS_ON=1 to enable it; DSH_ALWAYS_ON_CDN=0 also
+# keeps its editor from loading Monaco from cdn.jsdelivr.net.
+ENV DSH_ALWAYS_ON=0
 
 COPY --chown=node:node web.cordis.patch.yml /opt/deepseek-harness/web.cordis.patch.yml
 
@@ -347,7 +435,7 @@ EXPOSE 3080 6080
 # Keep source metadata after every filesystem-producing instruction so a new
 # commit revision updates only image configuration instead of invalidating the
 # large Debian/Chromium installation layers.
-ARG IMAGE_VERSION=0.2.3-alpha.3-r1
+ARG IMAGE_VERSION=0.3.0-rc.2-r1
 ARG IMAGE_REVISION=unknown
 LABEL org.opencontainers.image.title="DeepSeek Harness Docker (Community)" \
       org.opencontainers.image.description="Community container image for the DeepSeek Harness CLI, Web UI, and browser-accessible Chromium desktop" \
@@ -371,4 +459,4 @@ LABEL org.opencontainers.image.title="DeepSeek Harness Docker (Community)" \
 # internal-module access flag to the dsh process instead of exporting it via
 # NODE_OPTIONS to every child process the agent starts.
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/deepseek-harness-entrypoint"]
-CMD ["web", "--patch", "/opt/deepseek-harness/web.cordis.patch.yml", "--no-open"]
+CMD ["web", "--patch", "/opt/deepseek-harness/plugins/dsh-always-on/cordis.patch.yml", "--patch", "/opt/deepseek-harness/web.cordis.patch.yml", "--no-open"]

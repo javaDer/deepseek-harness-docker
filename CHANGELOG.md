@@ -2,6 +2,42 @@
 
 All notable changes to this project are documented here.
 
+## 0.1.42 - 2026-12-14
+
+- Upgrade DSH and both official Browser Use packages to `0.3.0-rc.2` across all five image variants (`0.3.0-rc.2-r1`) and Helm chart `0.1.42`. Upstream adds built-in Computer Use configuration on the Plugins page, an official `cua-mcp` profile template, signed npm Computer Use helper binaries, legacy profile compatibility for deprecated `agents` config, and session-panel expansion fixes.
+
+## 0.1.41 - 2026-12-12
+
+- Upgrade DSH and both official Browser Use packages to `0.3.0-rc.1` (the first `0.3.0` release candidate) across all five image variants (`0.3.0-rc.1-r1`) and Helm chart `0.1.41`. Consolidates the `0.3.0` release features (Code Review view, MCP/CLI Connectors, Web remote device management, session status panel, DeepSeek chat import, experimental IM/timeline/side-conversation/auto-resume plugins, and `dsh-upgrade-plugin` skill) and removes `client-ui-rewind`.
+
+## 0.1.40 - 2026-12-12
+
+- Upgrade DSH and both official Browser Use packages to `0.3.0-alpha.1` across all five image variants (`0.3.0-alpha.1-r1`) and Helm chart `0.1.40`. Upstream adds DeepSeek chat import with chat mode, remote device management, sidebar terminal handback, CodeMirror file preview, Codex/Claude Code MCP import, and pi-ai 1.9.0; custom plugins and overlays should review the `ctx.agents`, `SessionData`, and `exec-host` upgrade guides.
+- Derive default `GH_CONFIG_DIR` (including Super Agent's `gh-superagent`), `GLAB_CONFIG_DIR`, `NPM_CONFIG_CACHE`, and `npm_config_store_dir` paths from a relocated `DSH_HOME` in both container entrypoints and thin `gh`/`glab` wrappers (so `docker exec` invocations stay consistent with DSH), while preserving explicit user overrides ([#58](https://github.com/runzhliu/deepseek-harness-docker/issues/58)).
+
+## 0.1.39 - 2026-12-09
+
+- Ship container revision `0.2.3-alpha.4-r2` across all five image variants and Helm chart `0.1.39`.
+- Update the bundled optional `@louisremi/dsh-always-on` file bridge to `0.9.0`, whose own bundle patch sets `nativeOpen` on the `workspace-files` row for DSH `0.2.3-alpha.4`, and drop the build-time rewrite of its `cordis.patch.yml` ([#57](https://github.com/runzhliu/deepseek-harness-docker/pull/57)).
+
+## 0.1.38 - 2026-12-05
+
+- Upgrade DSH and both official Browser Use packages to `0.2.3-alpha.4` across all five image variants (`0.2.3-alpha.4-r1`) and Helm chart `0.1.38`. Upstream adds the experimental SSH Environment plugin, experimental session auto-resume, Telegram IM adapter, QR bot binding for Feishu/Lark and QQ, and workspace session archiving.
+- Adapt the bundled `@louisremi/dsh-always-on@0.8.0` patch (`nativeOpen` moved from `session-controller` to `workspace-files`) and `scripts/always-on-smoke.sh` (`desktopFiles/canOpen`) for DSH `0.2.3-alpha.4`'s `desktopFiles` Remote migration.
+
+## 0.1.37 - 2026-12-04
+
+- Ship container revision `0.2.3-alpha.3-r3` across all five image variants and Helm chart `0.1.37`.
+- Bundle checksum-verified GitHub CLI (`gh` `2.106.1`) and GitLab CLI (`glab` `1.135.0`) in the base image for DSH's built-in GitHub PR and GitLab MR review providers, and persist `GH_CONFIG_DIR=/home/node/.dsh/gh` and `GLAB_CONFIG_DIR=/home/node/.dsh/glab-cli` on the DSH home volume ([#54](https://github.com/runzhliu/deepseek-harness-docker/issues/54)).
+- Deduplicate `gh` installation in `Dockerfile.superagent` so all variants share the pinned base binaries.
+
+## 0.1.36 - 2026-12-04
+
+- Ship container revision `0.2.3-alpha.3-r2` across all five image variants and Helm chart `0.1.36`.
+- Bundle the optional `@louisremi/dsh-always-on` `0.8.0` file bridge in every variant, off by default: `DSH_ALWAYS_ON=1` adds browser download, upload, editing and file management for `/workspace`, and `DSH_ALWAYS_ON_CDN=0` keeps its editor off `cdn.jsdelivr.net`. The package is pinned by version and tarball SHA-256, installed without scripts, and smoke-tested in both states ([#53](https://github.com/runzhliu/deepseek-harness-docker/issues/53), [#55](https://github.com/runzhliu/deepseek-harness-docker/pull/55)).
+- Upgrade `@runzhliu/dsh-browser-desktop` to `0.1.9` and resolve `/browser-desktop/state` and same-port noVNC URLs relative to `document.baseURI` for subpath reverse proxies (`--public-url`), along with the Alertmanager panel API path ([#56](https://github.com/runzhliu/deepseek-harness-docker/issues/56)).
+- Document DSH `0.2.3`'s global `Sec-Fetch-Site: cross-site` `403` behavior and diagnostic `curl` check in the LAN troubleshooting docs ([#52](https://github.com/runzhliu/deepseek-harness-docker/issues/52)).
+
 ## 0.1.35 - 2026-11-29
 
 - Package DSH and Browser Use 0.2.3-alpha.3 across the five image variants. The Web client now uses React 19 and includes a Connectors tab for MCP servers.
@@ -36,10 +72,6 @@ All notable changes to this project are documented here.
 
 - Upgrade DSH and matching official Browser Use packages to `0.2.2-rc.1`, with immutable container revisions and Helm chart `0.1.29`.
 - Retain the optional Super Agent, market, browser and sandbox variants, with the 0.2.2 migration guidance.
-
-## Unreleased
-
-- Bubblewrap variant: give the agent's shell a persistent per-workspace `TMPDIR` (`<session workspace>/.tmp`) through `BASH_ENV`, so scratch files survive between tool calls. The writability probe uses a fresh file of its own, so a named pipe in `.tmp` cannot block shell startup.
 
 ## 0.1.28 - 2026-11-03
 

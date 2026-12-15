@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1.7
 
 ARG NODE_IMAGE=docker.io/library/node:24.22.3-trixie
-ARG BASE_IMAGE=docker.io/runzhliu/deepseek-harness:0.2.3-alpha.3-r1
+ARG BASE_IMAGE=docker.io/runzhliu/deepseek-harness:0.3.0-rc.2-r1
 FROM ${NODE_IMAGE} AS market-installer
 
 ARG DSH_MARKET_VERSION=1.66.9
@@ -23,6 +23,7 @@ RUN mkdir -p /opt/dshmarket \
       --ignore-scripts \
       --legacy-peer-deps \
     && test "$(node -p 'require("/opt/dshmarket/package.json").version')" = "${DSH_MARKET_VERSION}" \
+    && node -e 'const fs=require("node:fs"),p="/opt/dshmarket/package.json",m=JSON.parse(fs.readFileSync(p,"utf8")); m.engines={...m.engines,dsh:"^0.2.0-rc.1 || ^0.3.0-alpha.1"}; if(m.peerDependencies?.["@deepseek-ai/dsh-settings"]&&!m.peerDependencies["@deepseek-ai/dsh-settings"].includes("0.3.0-alpha.1")){m.peerDependencies["@deepseek-ai/dsh-settings"]+=" || ^0.3.0-alpha.1";} fs.writeFileSync(p,JSON.stringify(m,null,2)+"\n")' \
     && test -f /opt/dshmarket/LICENSE \
     && rm -f "/tmp/dshmarket-${DSH_MARKET_VERSION}.tgz" \
     && npm cache clean --force
@@ -30,7 +31,7 @@ RUN mkdir -p /opt/dshmarket \
 FROM ${BASE_IMAGE}
 
 ARG DSH_MARKET_VERSION=1.66.9
-ARG MARKET_IMAGE_VERSION=0.2.3-alpha.3-r1-market.1
+ARG MARKET_IMAGE_VERSION=0.3.0-rc.2-r1-market.1
 
 LABEL org.opencontainers.image.version="${MARKET_IMAGE_VERSION}" \
       io.github.runzhliu.deepseek-harness.variant="community-market" \
@@ -54,4 +55,4 @@ USER node
 ENV npm_config_store_dir=/home/node/.dsh/pnpm-store
 
 ENTRYPOINT ["/usr/bin/tini", "--", "/usr/local/bin/deepseek-harness-market-entrypoint"]
-CMD ["--profile", "web", "--patch", "/opt/deepseek-harness/web.cordis.patch.yml", "--no-open"]
+CMD ["--profile", "web", "--patch", "/opt/deepseek-harness/plugins/dsh-always-on/cordis.patch.yml", "--patch", "/opt/deepseek-harness/web.cordis.patch.yml", "--no-open"]

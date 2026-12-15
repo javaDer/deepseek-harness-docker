@@ -13,6 +13,14 @@ ungoogled_amd64_sha256="${9:?missing ungoogled-chromium amd64 sha256}"
 ungoogled_arm64_sha256="${10:?missing ungoogled-chromium arm64 sha256}"
 bwrap_image_version="${11:?missing bubblewrap image version}"
 caddy_version="${12:?missing Caddy version}"
+always_on_version="${13:?missing dsh-always-on version}"
+always_on_sha256="${14:?missing dsh-always-on tarball sha256}"
+gh_version="${15:?missing gh version}"
+gh_amd64_sha256="${16:?missing gh amd64 sha256}"
+gh_arm64_sha256="${17:?missing gh arm64 sha256}"
+glab_version="${18:?missing glab version}"
+glab_amd64_sha256="${19:?missing glab amd64 sha256}"
+glab_arm64_sha256="${20:?missing glab arm64 sha256}"
 
 require_literal() {
   local file="$1"
@@ -110,6 +118,32 @@ require_literal plugins/dsh-browser-desktop/package.json '"@deepseek-ai/dsh-clie
 require_literal web.cordis.patch.yml "name: '@deepseek-ai/dsh-browser-use'"
 require_literal web.cordis.patch.yml "name: '@deepseek-ai/dsh-experimental-browser-use-playwright-mcp'"
 require_literal web.cordis.patch.yml "endpoint: 'http://127.0.0.1:9222'"
+require_literal Dockerfile "ARG DSH_ALWAYS_ON_VERSION=${always_on_version}"
+require_literal Dockerfile "ARG DSH_ALWAYS_ON_SHA256=${always_on_sha256}"
+require_literal Dockerfile "ARG GH_VERSION=${gh_version}"
+require_literal Dockerfile "ARG GH_AMD64_SHA256=${gh_amd64_sha256}"
+require_literal Dockerfile "ARG GH_ARM64_SHA256=${gh_arm64_sha256}"
+require_literal Dockerfile "ARG GLAB_VERSION=${glab_version}"
+require_literal Dockerfile "ARG GLAB_AMD64_SHA256=${glab_amd64_sha256}"
+require_literal Dockerfile "ARG GLAB_ARM64_SHA256=${glab_arm64_sha256}"
+require_literal Dockerfile 'GH_CONFIG_DIR=/home/node/.dsh/gh'
+require_literal Dockerfile 'GLAB_CONFIG_DIR=/home/node/.dsh/glab-cli'
+require_literal scripts/smoke.sh "GH_VERSION:-${gh_version}"
+require_literal scripts/smoke.sh "GLAB_VERSION:-${glab_version}"
+require_literal scripts/superagent-smoke.cjs "contract.gh.includes('${gh_version}')"
+require_literal Dockerfile 'ENV DSH_ALWAYS_ON=0'
+always_on_patch='"--patch", "/opt/deepseek-harness/plugins/dsh-always-on/cordis.patch.yml"'
+require_literal Dockerfile "${always_on_patch}"
+require_literal Dockerfile.market "${always_on_patch}"
+require_literal Dockerfile.superagent "${always_on_patch}"
+require_literal charts/deepseek-harness/values.yaml '/opt/deepseek-harness/plugins/dsh-always-on/cordis.patch.yml'
+require_literal compose.lan.yaml '/opt/deepseek-harness/plugins/dsh-always-on/cordis.patch.yml'
+require_literal compose.yaml 'DSH_ALWAYS_ON: ${DSH_ALWAYS_ON:-0}'
+require_literal .env.example 'DSH_ALWAYS_ON=0'
+require_literal scripts/deepseek-harness-entrypoint '@louisremi/dsh-always-on'
+require_literal scripts/always-on-smoke.sh "DSH_ALWAYS_ON_VERSION:-${always_on_version}"
+require_literal README.md "@louisremi/dsh-always-on@${always_on_version}"
+require_literal README.en.md "@louisremi/dsh-always-on@${always_on_version}"
 require_literal README.md "runzhliu/deepseek-harness:${image_version}"
 require_literal README.md "--build-arg DSH_VERSION=${dsh_version}"
 require_literal README.md "DSH_VERSION=${dsh_version} DSH_IMAGE_VERSION=${image_version}"
@@ -139,5 +173,5 @@ require_literal README.md 'compose.bwrap.yaml'
 require_literal README.en.md 'compose.bwrap.yaml'
 require_literal SKILL.md 'compose.bwrap.yaml'
 
-printf 'versions are consistent: image=%s dsh=%s pnpm=%s market=%s browser-plugin=%s ungoogled-chromium=%s bwrap=%s caddy=%s\n' \
-  "${image_version}" "${dsh_version}" "${pnpm_version}" "${market_version}" "${browser_plugin_version}" "${ungoogled_chromium_version}" "${bwrap_image_version}" "${caddy_version}"
+printf 'versions are consistent: image=%s dsh=%s pnpm=%s market=%s browser-plugin=%s ungoogled-chromium=%s bwrap=%s caddy=%s dsh-always-on=%s gh=%s glab=%s\n' \
+  "${image_version}" "${dsh_version}" "${pnpm_version}" "${market_version}" "${browser_plugin_version}" "${ungoogled_chromium_version}" "${bwrap_image_version}" "${caddy_version}" "${always_on_version}" "${gh_version}" "${glab_version}"
